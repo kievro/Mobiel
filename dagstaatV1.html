@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dagplanning Brandweer · v22 nov 2026 A</title>
+<title>Dagplanning Brandweer · v22 nov 2026 B</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚒</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -208,6 +208,9 @@ select.add-select{background:var(--surface-2);border:1px dashed var(--border);co
 .ovd-kaart{background:var(--surface-2);border:1px solid var(--border-soft);border-radius:var(--radius);padding:10px 14px;margin-bottom:8px;}
 .ovd-kaart.open{border-left:4px solid var(--amber,#F0A93A);}
 .ovd-kaart.klaar{opacity:.82;}
+.ovd-kaart.gelezen{opacity:.6;}
+.ovd-nieuw{display:inline-block;font-size:10.5px;font-weight:700;border-radius:10px;padding:2px 8px;margin-right:6px;background:rgba(76,141,191,.22);color:#7db4e0;}
+.ovd-knopkolom{display:flex;flex-direction:column;gap:6px;align-items:stretch;}
 .ovd-tekst{font-size:14px;white-space:pre-wrap;word-wrap:break-word;}
 .ovd-meta{font-size:11.5px;color:var(--text-faint);margin-top:4px;}
 .ovd-acties{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
@@ -679,7 +682,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 if(supa && window.Foto) Foto.koppel(supa, document);
 if(window.Herlaad && supa) Herlaad.start(supa, { app: 'dagstaat', veilig: function(){ var m = document.getElementById('modalOverlay'); return (!m || m.classList.contains('hidden')) && !(typeof State !== 'undefined' && State && State.opslaanBezig); } });
-const APP_VERSIE = '22 nov 2026 A';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
+const APP_VERSIE = '22 nov 2026 B';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
 
 // Pas dit aan zodra bekend is waar PloegCompleet definitief gehost wordt (bijv. een
 // submap naast Dagstaat op dezelfde NAS, of een heel ander adres). Relatief pad
@@ -3624,9 +3627,41 @@ async function overdrachtMetRetry(maakQuery){
   }
   throw laatste;
 }
+// ---- gelezen (per persoon): zie de toelichting in overdracht-mobiel.html; hier dezelfde regels ----
+State.ovdGelezen = {}; State.ovdGelezenOk = true; State.ovdToonGelezen = false;
+function ovdGKey(soort, id){ return soort+':'+id; }
+function ovdIsGelezen(soort, id, afgehandeldOp){
+  const t = State.ovdGelezen[ovdGKey(soort,id)];
+  if(!t) return false;
+  return !afgehandeldOp || new Date(t).getTime() >= new Date(afgehandeldOp).getTime();
+}
+async function ovdLaadGelezen(){
+  try{
+    const rijen = await overdrachtMetRetry(()=>supa.from('overdracht_gelezen').select('soort,item_id,gelezen_op').eq('persoon_id', State.ingelogdPersoon.id));
+    const m = {}; rijen.forEach(r=>{ m[ovdGKey(r.soort, r.item_id)] = r.gelezen_op; });
+    State.ovdGelezen = m; State.ovdGelezenOk = true;
+  }catch(e){ State.ovdGelezenOk = false; }   // tabel nog niet aangemaakt: alles werkt, zonder gelezen-knoppen
+}
+async function ovdZetGelezen(soort, id, waarde){
+  try{
+    const r = waarde
+      ? await supa.from('overdracht_gelezen').upsert({ persoon_id: State.ingelogdPersoon.id, soort, item_id: String(id), gelezen_op: new Date().toISOString() })
+      : await supa.from('overdracht_gelezen').delete().eq('persoon_id', State.ingelogdPersoon.id).eq('soort', soort).eq('item_id', String(id));
+    if(r.error) throw r.error;
+    if(waarde) State.ovdGelezen[ovdGKey(soort,id)] = new Date().toISOString(); else delete State.ovdGelezen[ovdGKey(soort,id)];
+    render();
+  }catch(err){ alert('Markeren mislukt: '+(err.message||err)); }
+}
+function ovdGelezenKnop(soort, id){
+  if(!State.ovdGelezenOk) return '';
+  return ovdIsGelezen(soort,id)
+    ? `<button class="btn small ghost" data-ovd="gelezenUit" data-soort="${soort}" data-id="${esc(id)}">↩ Weer tonen</button>`
+    : `<button class="btn small ghost" data-ovd="gelezenAan" data-soort="${soort}" data-id="${esc(id)}">👁 Gelezen</button>`;
+}
 async function laadOverdrachten(){
   if(State.overdrachtLaden) return;
   State.overdrachtLaden = true;
+  await ovdLaadGelezen();
   try{
     if(!State.overdrachtPost) State.overdrachtPost = State.currentPost;
     const sinds = fmtKey(new Date(Date.now() - State.overdrachtDagen*86400000));
@@ -3719,16 +3754,19 @@ async function laadOverdrachtVoertuigen(post){
 }
 // Per voertuig bundelen wat er openstaat: meldingen uit het journaal en afwijkingen uit de controles (per controle gegroepeerd).
 // Het getal telt alleen wat nog openstaat; recent afgehandelde afwijkingen staan er nog bij, maar tellen niet mee.
-function ovdVoertuigenGebundeld(vc){
+function ovdVoertuigenGebundeld(vc, alles){   // alles = true: ook wat ik als gelezen markeerde (afdruk voor de briefing)
   const perV = {};
   const bak = id => perV[id] || (perV[id] = {open:[], groepen:[]});
-  vc.open.forEach(j=>bak(j.voertuig_id).open.push(j));
+  // Wat ik als gelezen markeerde, staat hier niet (tenzij "Gelezen punten tonen" aan staat); afgehandelde regels blijven altijd staan.
+  const toon = (soort, r)=> alles || State.ovdToonGelezen || !ovdIsGelezen(soort, r.id);
+  vc.open.filter(j=>toon('journaal', j)).forEach(j=>bak(j.voertuig_id).open.push(j));
   const afwPerV = {};
-  vc.afw.forEach(r=>{ (afwPerV[r.voertuig_id] = afwPerV[r.voertuig_id] || []).push(r); });
+  vc.afw.filter(r=>r.stand!=='open' || toon('afwijking', r)).forEach(r=>{ (afwPerV[r.voertuig_id] = afwPerV[r.voertuig_id] || []).push(r); });
   Object.keys(afwPerV).forEach(vid=>{ bak(vid).groepen = vcGroepeerPerControle(afwPerV[vid]); });
   const kaarten = vc.voertuigen.filter(v=>perV[v.id]).map(v=>({ v, open: perV[v.id].open, groepen: perV[v.id].groepen }));
-  const aantal = vc.open.length + vc.afw.filter(r=>r.stand==='open').length;
-  return { kaarten, aantal };
+  const aantal = vc.open.filter(j=>alles || !ovdIsGelezen('journaal', j.id)).length + vc.afw.filter(r=>r.stand==='open' && (alles || !ovdIsGelezen('afwijking', r.id))).length;
+  const verborgen = vc.open.filter(j=>ovdIsGelezen('journaal', j.id)).length + vc.afw.filter(r=>r.stand==='open' && ovdIsGelezen('afwijking', r.id)).length;
+  return { kaarten, aantal, verborgen };
 }
 // Telt per voertuig wat er openstaat: meldingen uit het journaal plus afwijkingen uit de controles die nog niet zijn afgehandeld
 // (van elke leeftijd). Zelfde definitie als in het blok Voertuigen van de overdracht, zodat de getallen overal gelijk zijn.
@@ -3754,7 +3792,7 @@ function fmFoto(pad){ return window.Foto ? Foto.minHtml(pad) : ''; }
 function ovdAfwRegelHtml(r, naamVan){
   const tekst = `⚠ ${esc(r.omschrijving_snapshot)}: ${esc(r.opmerking||'(geen opmerking)')}`;
   if(r.stand==='open') return `<div class="ovd-vc-regel"><div><span class="punt">${tekst}</span>${fmFoto(r.foto_pad)}</div>
-        <button class="btn small primary" data-ovd="vcAfhandelen" data-id="${esc(r.id)}">✓ Afgehandeld</button></div>`;
+        <div class="ovd-knopkolom"><button class="btn small primary" data-ovd="vcAfhandelen" data-id="${esc(r.id)}">✓ Afgehandeld</button>${ovdGelezenKnop('afwijking', r.id)}</div></div>`;
   return `<div class="ovd-vc-regel"><div><div class="doorgehaald">${tekst}</div>${fmFoto(r.foto_pad)}<div class="ovd-meta">${ovdAfgehandeldMeta(r, naamVan)}</div>${ovdToelichtingHtml(r.afhandeling_tekst)}</div>
         <button class="btn small ghost" data-ovd="vcTerugzetten" data-id="${esc(r.id)}">↩ Terugzetten</button></div>`;
 }
@@ -3771,7 +3809,7 @@ function ovdVoertuigenHtml(){
   else html += kaarten.map(k=>`<div class="ovd-vc">
       <div class="ovd-vc-kop">${esc(k.v.voertuignummer)}${k.v.omschrijving?' · '+esc(k.v.omschrijving):''}<small>${esc(k.v.dagstaat_positie||'')}</small></div>
       ${k.open.map(j=>`<div class="ovd-vc-regel"><div><div class="ovd-tekst">${esc(j.tekst)}</div>${fmFoto(j.foto_pad)}<div class="ovd-meta">${esc(naamVan(j.toegevoegd_door))} · ${esc(ovdDatumTijd(j.toegevoegd_op))}</div></div>
-        <button class="btn small primary" data-ovd="vcOplossen" data-id="${esc(j.id)}">✓ Opgelost</button></div>`).join('')}
+        <div class="ovd-knopkolom"><button class="btn small primary" data-ovd="vcOplossen" data-id="${esc(j.id)}">✓ Opgelost</button>${ovdGelezenKnop('journaal', j.id)}</div></div>`).join('')}
       ${k.groepen.map(g=>`<div class="ovd-vc-ctrl"><div class="ovd-meta">Controle van ${esc(ovdDagLabel(g.datum).toLowerCase())}${g.medewerker_id?' door '+esc(naamVan(g.medewerker_id)):''}</div>
         ${g.regels.map(r=>ovdAfwRegelHtml(r, naamVan)).join('')}</div>`).join('')}
     </div>`).join('');
@@ -3819,13 +3857,22 @@ function ovdKaartHtml(n, soort){
   const meta = wie + ' · ' + (soort==='open' ? ovdDatumTijd(n.aangemaakt_op) : ovdTijd(n.aangemaakt_op));
   const klaar = n.afgehandeld_op ? `<div class="ovd-meta">✓ Afgehandeld door ${esc(n.afgehandeld_door||'')} · ${esc(ovdDatumTijd(n.afgehandeld_op))}</div>${ovdToelichtingHtml(n.afhandeling_tekst)}` : '';
   let acties = '';
+  const gel = ovdIsGelezen('notitie', n.id, n.afgehandeld_op);
+  const eigen = !!State.ingelogdPersoon && n.aangemaakt_door_id===State.ingelogdPersoon.id;
+  let nieuw = '';
   if(soort==='open') acties += `<button class="btn small primary" data-ovd="afhandelen" data-id="${esc(n.id)}">✓ Afhandelen</button>`;
+  if(State.ovdGelezenOk && (soort==='open' || !eigen || n.afgehandeld_op)){
+    if(soort!=='open' && !gel) nieuw = '<span class="ovd-nieuw">Nieuw</span>';
+    acties += gel ? `<button class="btn small ghost" data-ovd="gelezenUit" data-soort="notitie" data-id="${esc(n.id)}">↩ Ongelezen</button>`
+                  : `<button class="btn small ghost" data-ovd="gelezenAan" data-soort="notitie" data-id="${esc(n.id)}">${soort==='open'?'👁 Gelezen':'✓ Gelezen'}</button>`;
+  }
+  const gedimd = soort!=='open' && State.ovdGelezenOk && gel && (!eigen || n.afgehandeld_op);
   if(ovdMagWijzigen(n)){
     acties += `<button class="btn small ghost" data-ovd="bewerken" data-id="${esc(n.id)}">Bewerken</button>`;
     acties += `<button class="btn small ghost" data-ovd="verwijderen" data-id="${esc(n.id)}" style="color:var(--red-text);">Verwijderen</button>`;
   }
-  return `<div class="ovd-kaart ${soort==='open'?'open':(n.afgehandeld_op?'klaar':'')}">
-    <div class="ovd-tekst">${esc(n.tekst)}</div>${fmFoto(n.foto_pad)}
+  return `<div class="ovd-kaart ${soort==='open'?'open':(n.afgehandeld_op?'klaar':'')}${gedimd?' gelezen':''}">
+    <div class="ovd-tekst">${nieuw}${esc(n.tekst)}</div>${fmFoto(n.foto_pad)}
     <div class="ovd-meta">${meta}</div>${klaar}
     ${acties?`<div class="ovd-acties">${acties}</div>`:''}
   </div>`;
@@ -3848,9 +3895,11 @@ function renderOverdracht(){
   if(!State.overdrachtGeladen){ el.innerHTML = '<div class="ovd-melding">Bezig met laden…</div>'; return; }
 
   const post = State.overdrachtPost;
-  const openHier = State.overdrachtOpen.filter(n=>n.post_id===post);
+  const openHierAlle = State.overdrachtOpen.filter(n=>n.post_id===post);
+  const openHier = State.ovdToonGelezen ? openHierAlle : openHierAlle.filter(n=>!ovdIsGelezen('notitie', n.id));
+  const verborgenNotities = openHierAlle.length - openHier.length;
   const openPerPost = {};
-  State.overdrachtOpen.forEach(n=>{ openPerPost[n.post_id] = (openPerPost[n.post_id]||0)+1; });
+  State.overdrachtOpen.forEach(n=>{ if(!ovdIsGelezen('notitie', n.id)) openPerPost[n.post_id] = (openPerPost[n.post_id]||0)+1; });
   const postOpties = State.config.posten.map(p=>`<option value="${esc(p.id)}" ${p.id===post?'selected':''}>${esc(p.naam)}${openPerPost[p.id]?' ('+openPerPost[p.id]+' open)':''}</option>`).join('');
   const dagOpties = [[2,'Vandaag en gisteren'],[7,'Laatste 7 dagen'],[14,'Laatste 14 dagen'],[30,'Laatste 30 dagen']]
     .map(([d,l])=>`<option value="${d}" ${d===State.overdrachtDagen?'selected':''}>${l}</option>`).join('');
@@ -3866,7 +3915,11 @@ function renderOverdracht(){
   if(State.overdrachtFout) html += `<div class="ovd-melding fout">${esc(State.overdrachtFout)} <button class="btn small ghost" data-ovd="ververs">Opnieuw proberen</button></div>`;
 
   html += `<div class="ovd-sectie">Open punten${openHier.length?` <span class="ovd-teller">${openHier.length}</span>`:''}</div>`;
-  html += openHier.length ? openHier.map(n=>ovdKaartHtml(n,'open')).join('') : '<div class="ovd-leeg">Geen openstaande punten voor deze post.</div>';
+  html += openHier.length ? openHier.map(n=>ovdKaartHtml(n,'open')).join('') : `<div class="ovd-leeg">${verborgenNotities?'Geen ongelezen openstaande punten.':'Geen openstaande punten voor deze post.'}</div>`;
+  const vcMetGelezen = State.vcOverdracht ? ovdVoertuigenGebundeld(State.vcOverdracht).verborgen : 0;
+  if(State.ovdGelezenOk && (verborgenNotities + vcMetGelezen || State.ovdToonGelezen)){
+    html += `<div style="margin:4px 0 8px;"><button class="btn small ghost" data-ovd="toonGelezen">${State.ovdToonGelezen?'Gelezen punten verbergen':`Gelezen punten tonen (${verborgenNotities+vcMetGelezen})`}</button></div>`;
+  }
 
   html += ovdVoertuigenHtml();
 
@@ -3944,6 +3997,9 @@ async function ovdKlik(e){
   if(actie==='nieuw') openOverdrachtModal(null);
   else if(actie==='bewerken'){ const n = ovdZoek(id); if(n) openOverdrachtModal(n); }
   else if(actie==='ververs') laadOverdrachten();
+  else if(actie==='gelezenAan') ovdZetGelezen(knop.dataset.soort, id, true);
+  else if(actie==='gelezenUit') ovdZetGelezen(knop.dataset.soort, id, false);
+  else if(actie==='toonGelezen'){ State.ovdToonGelezen = !State.ovdToonGelezen; render(); }
   else if(actie==='vcArchief'){ State.vcArchiefOpen = !State.vcArchiefOpen; render(); }
   else if(actie==='afwArchief'){ State.afwArchiefOpen = !State.afwArchiefOpen; render(); }
   else if(actie==='vcAfhandelen') openAfhandelModal('afwijking', id);
@@ -4036,7 +4092,7 @@ function renderOverdrachtPrint(){
     const perDag = {}, volgorde = [];
     State.overdrachten.forEach(n=>{ if(!perDag[n.datum]){ perDag[n.datum]=[]; volgorde.push(n.datum); } perDag[n.datum].push(n); });
     const item = (n,soort)=>`<div class="p-ovd-item ${soort==='open'?'open':''}">${esc(n.tekst)}<div class="p-ovd-meta">${esc(n.aangemaakt_door||'Onbekend')} · ${esc(soort==='open'?ovdDatumTijd(n.aangemaakt_op):ovdTijd(n.aangemaakt_op))}${n.afgehandeld_op?' · ✓ afgehandeld door '+esc(n.afgehandeld_door||'')+' ('+esc(ovdDatumTijd(n.afgehandeld_op))+')':''}</div>${n.afhandeling_tekst?`<div class="p-ovd-meta">Afhandeling: ${esc(n.afhandeling_tekst)}</div>`:''}</div>`;
-    const vcBundel = State.vcOverdracht ? ovdVoertuigenGebundeld(State.vcOverdracht) : { kaarten:[], aantal:0 };
+    const vcBundel = State.vcOverdracht ? ovdVoertuigenGebundeld(State.vcOverdracht, true) : { kaarten:[], aantal:0 };
     const vcNaam = id => (State.vcOverdracht && State.vcOverdracht.namen[id]) || 'Onbekend';
     const vcBlok = State.vcOverdracht ? `<div class="p-blok"><h2>Voertuigen — openstaand (${vcBundel.aantal})</h2>${vcBundel.kaarten.length ? vcBundel.kaarten.map(k=>`<div class="p-ovd-item open"><strong>${esc(k.v.voertuignummer)}${k.v.omschrijving?' · '+esc(k.v.omschrijving):''}</strong>
         ${k.open.map(j=>`<div>• ${esc(j.tekst)}<span class="p-ovd-meta"> — ${esc(vcNaam(j.toegevoegd_door))} · ${esc(ovdDatumTijd(j.toegevoegd_op))}</span></div>`).join('')}
