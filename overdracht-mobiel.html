@@ -68,6 +68,9 @@
   .vc-kop small{font-weight:400;color:var(--text-muted);font-size:12px;margin-left:6px;}
   .vc-regel{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border);}
   .vc-regel .tekst{flex:1;}
+  .knopkolom{display:flex;flex-direction:column;gap:6px;align-items:stretch;}
+  .pill.nieuw{background:rgba(76,141,191,.22);color:#7db4e0;}
+  .kaart.gelezen{opacity:.6;}
   .vc-afw{margin-top:9px;padding-top:9px;border-top:1px solid var(--border);font-size:13.5px;}
   .vc-afw .punt{color:var(--red);font-weight:600;}
   .vc-arch{padding:8px 0;border-bottom:1px solid var(--border);font-size:13.5px;}
@@ -146,7 +149,8 @@
 
   var state = { ik:null, ikNaam:"", rol:null, posten:[], post:null, dagen:7,
                 notities:[], openAlle:[], laden:true, fout:null, toegang:true,
-                vc:null, vcFout:null, vcArchiefOpen:false, afwArchiefOpen:false };
+                vc:null, vcFout:null, vcArchiefOpen:false, afwArchiefOpen:false,
+                gelezen:{}, gelezenOk:true, toonGelezen:false };
   var NIETS_TE_MELDEN = "(Niets te melden)";   // wordt door de voertuigcontrole zelf als 'opgelost' bewaard; hoort niet in het archief
 
   // ---------- hulpjes ----------
@@ -186,8 +190,43 @@
     throw laatste;
   }
 
+  // ---------- gelezen (per persoon) ----------
+  // Elke persoon markeert voor zichzelf wat hij gelezen heeft; bij de anderen verandert er niets. Een open punt dat ik als gelezen
+  // markeer, verdwijnt voor mij uit de open punten tot het is opgelost. Een notitie in het journaal wordt dan gedimd. Is een punt
+  // opgelost NA mijn markering, dan geldt het weer als ongelezen, zodat ik de afhandeling zie.
+  function gKey(soort, id){ return soort + ":" + id; }
+  function isGelezen(soort, id, afgehandeldOp){
+    var t = state.gelezen[gKey(soort, id)];
+    if(!t) return false;
+    return !afgehandeldOp || new Date(t).getTime() >= new Date(afgehandeldOp).getTime();
+  }
+  async function zetGelezen(soort, id, waarde){
+    try{
+      var r = waarde
+        ? await sb.from("overdracht_gelezen").upsert({ persoon_id: state.ik, soort: soort, item_id: String(id), gelezen_op: new Date().toISOString() })
+        : await sb.from("overdracht_gelezen").delete().eq("persoon_id", state.ik).eq("soort", soort).eq("item_id", String(id));
+      if(r.error) throw r.error;
+      if(waarde) state.gelezen[gKey(soort, id)] = new Date().toISOString(); else delete state.gelezen[gKey(soort, id)];
+      render();
+    }catch(e){ toast("Markeren mislukt" + (e && e.message ? ": " + e.message : "") + "."); }
+  }
+  function gelezenKnop(soort, id){
+    if(!state.gelezenOk) return "";
+    return isGelezen(soort, id)
+      ? '<button class="btn klein" data-actie="gelezenUit" data-soort="'+soort+'" data-id="'+esc(id)+'">↩ Weer tonen</button>'
+      : '<button class="btn klein" data-actie="gelezenAan" data-soort="'+soort+'" data-id="'+esc(id)+'">👁 Gelezen</button>';
+  }
+  async function laadGelezen(){
+    try{
+      var rijen = await metRetry(function(){ return sb.from("overdracht_gelezen").select("soort,item_id,gelezen_op").eq("persoon_id", state.ik); });
+      var m = {}; rijen.forEach(function(r){ m[gKey(r.soort, r.item_id)] = r.gelezen_op; });
+      state.gelezen = m; state.gelezenOk = true;
+    }catch(e){ state.gelezenOk = false; }   // tabel nog niet aangemaakt: de rest werkt gewoon, zonder gelezen-knoppen
+  }
+
   // ---------- data ----------
   async function laad(){
+    await laadGelezen();
     try{
       var sinds = datumKey(new Date(Date.now() - state.dagen*86400000));
       var res = await Promise.all([
@@ -293,7 +332,7 @@
   function vcAfwRegelHtml(r){
     var tekst = "⚠ " + esc(r.omschrijving_snapshot) + ": " + esc(r.opmerking || "(geen opmerking)");
     if(r.stand === "open") return '<div class="vc-regel"><div class="tekst"><span class="punt">' + tekst + '</span>' + fm(r.foto_pad) + '</div>'
-      + '<button class="btn klein primair" data-actie="vcAfhandelen" data-id="' + esc(r.id) + '">✓ Afgehandeld</button></div>';
+      + '<div class="knopkolom"><button class="btn klein primair" data-actie="vcAfhandelen" data-id="' + esc(r.id) + '">✓ Afgehandeld</button>' + gelezenKnop("afwijking", r.id) + '</div></div>';
     return '<div class="vc-regel"><div class="tekst"><div class="doorgehaald">' + tekst + '</div>' + fm(r.foto_pad) + '<div class="meta">' + vcAfgehandeldMeta(r) + '</div>' + vcToelichtingHtml(r.afhandeling_tekst) + '</div>'
       + '<button class="btn klein" data-actie="vcTerugzetten" data-id="' + esc(r.id) + '">↩ Terugzetten</button></div>';
   }
@@ -304,13 +343,16 @@
     if(!vc) return html;
     var perV = {};
     function bak(id){ return perV[id] || (perV[id] = {open:[], afw:[]}); }
-    vc.open.forEach(function(j){ bak(j.voertuig_id).open.push(j); });
+    // Wat ik als gelezen markeerde, staat hier niet (tenzij "Gelezen punten tonen" aan staat); afgehandelde regels blijven altijd staan.
+    var toon = function(soort, r){ return state.toonGelezen || !isGelezen(soort, r.id); };
+    vc.open.filter(function(j){ return toon("journaal", j); }).forEach(function(j){ bak(j.voertuig_id).open.push(j); });
     var afwPerV = {};
-    vc.afw.forEach(function(r){ (afwPerV[r.voertuig_id] = afwPerV[r.voertuig_id] || []).push(r); });
+    vc.afw.filter(function(r){ return r.stand !== "open" || toon("afwijking", r); }).forEach(function(r){ (afwPerV[r.voertuig_id] = afwPerV[r.voertuig_id] || []).push(r); });
     Object.keys(afwPerV).forEach(function(vid){ bak(vid).afw = vcGroepeerPerControle(afwPerV[vid]); });
     var kaarten = vc.voertuigen.filter(function(v){ return perV[v.id]; });
     // Het getal telt alleen wat nog openstaat: notities en afwijkingen die nog niet zijn afgehandeld.
-    var aantal = vc.open.length + vc.afw.filter(function(r){ return r.stand === "open"; }).length;
+    var aantal = vc.open.filter(function(j){ return !isGelezen("journaal", j.id); }).length
+               + vc.afw.filter(function(r){ return r.stand === "open" && !isGelezen("afwijking", r.id); }).length;
 
     html += '<div class="sectie-kop">Voertuigen — openstaand'+(aantal?' <span class="teller">'+aantal+'</span>':'')+'</div>';
     if(!vc.voertuigen.length) html += '<div class="leeg">Voor deze post zijn geen voertuigen met voertuigcontrole ingesteld.</div>';
@@ -320,7 +362,7 @@
       var h = '<div class="vc-kaart"><div class="vc-kop">'+esc(v.voertuignummer)+(v.omschrijving?' · '+esc(v.omschrijving):'')+'<small>'+esc(v.dagstaat_positie||"")+'</small></div>';
       b.open.forEach(function(j){
         h += '<div class="vc-regel"><div class="tekst">'+esc(j.tekst)+fm(j.foto_pad)+'<div class="meta">'+esc(vcNaam(j.toegevoegd_door))+' · '+datumTijdLabel(j.toegevoegd_op)+'</div></div>'
-           + '<button class="btn klein primair" data-actie="vcOplossen" data-id="'+esc(j.id)+'">✓ Opgelost</button></div>';
+           + '<div class="knopkolom"><button class="btn klein primair" data-actie="vcOplossen" data-id="'+esc(j.id)+'">✓ Opgelost</button>'+gelezenKnop("journaal", j.id)+'</div></div>';
       });
       b.afw.forEach(function(g){
         h += '<div class="vc-ctrl"><div class="meta">Controle van '+esc(dagLabel(g.datum).toLowerCase())+(g.medewerker_id?' door '+esc(vcNaam(g.medewerker_id)):'')+'</div>'
@@ -357,13 +399,22 @@
     var meta = wie + " · " + (soort==="open" ? dagLabel(n.datum)+" "+tijdLabel(n.aangemaakt_op) : tijdLabel(n.aangemaakt_op));
     var klaar = n.afgehandeld_op ? '<div class="meta"><span class="pill klaar">✓ Afgehandeld</span>' + esc(n.afgehandeld_door||"") + " · " + datumTijdLabel(n.afgehandeld_op) + "</div>" + vcToelichtingHtml(n.afhandeling_tekst) : "";
     var acties = "";
+    var gel = isGelezen("notitie", n.id, n.afgehandeld_op);
+    var eigen = n.aangemaakt_door_id===state.ik;
+    var nieuw = "";
     if(soort==="open") acties += '<button class="btn klein primair" data-actie="afhandelen" data-id="'+esc(n.id)+'">✓ Afhandelen</button>';
+    if(state.gelezenOk && (soort==="open" || !eigen || n.afgehandeld_op)){
+      if(soort!=="open" && !gel) nieuw = '<span class="pill nieuw">Nieuw</span>';
+      acties += gel ? '<button class="btn klein" data-actie="gelezenUit" data-soort="notitie" data-id="'+esc(n.id)+'">↩ Ongelezen</button>'
+                    : '<button class="btn klein" data-actie="gelezenAan" data-soort="notitie" data-id="'+esc(n.id)+'">'+(soort==="open"?'👁 Gelezen':'✓ Gelezen')+'</button>';
+    }
     if(mijnNotitie(n)){
       acties += '<button class="btn klein" data-actie="bewerken" data-id="'+esc(n.id)+'">Bewerken</button>';
       acties += '<button class="btn klein gevaar" data-actie="verwijderen" data-id="'+esc(n.id)+'">Verwijderen</button>';
     }
-    return '<div class="kaart '+(soort==="open"?"open":(n.afgehandeld_op?"klaar":""))+'">'
-      + '<div class="tekst">'+esc(n.tekst)+'</div>' + fm(n.foto_pad)
+    var gedimd = soort!=="open" && state.gelezenOk && gel && (!eigen || n.afgehandeld_op);
+    return '<div class="kaart '+(soort==="open"?"open":(n.afgehandeld_op?"klaar":""))+(gedimd?" gelezen":"")+'">'
+      + '<div class="tekst">'+nieuw+esc(n.tekst)+'</div>' + fm(n.foto_pad)
       + '<div class="meta">'+meta+'</div>' + klaar
       + (acties ? '<div class="acties">'+acties+'</div>' : "")
       + '</div>';
@@ -378,9 +429,11 @@
         + '<div class="melding">Deze pagina is voor bevelvoerders, ploegcommandanten en beheer.</div>';
       return;
     }
-    var openHier = state.openAlle.filter(function(n){ return n.post_id===state.post; });
+    var openHierAlle = state.openAlle.filter(function(n){ return n.post_id===state.post; });
+    var openHier = state.toonGelezen ? openHierAlle : openHierAlle.filter(function(n){ return !isGelezen("notitie", n.id); });
+    var verborgenNotities = openHierAlle.length - openHier.length;
     var openPerPost = {};
-    state.openAlle.forEach(function(n){ openPerPost[n.post_id] = (openPerPost[n.post_id]||0)+1; });
+    state.openAlle.forEach(function(n){ if(!isGelezen("notitie", n.id)) openPerPost[n.post_id] = (openPerPost[n.post_id]||0)+1; });
 
     var opties = state.posten.map(function(p){
       var c = openPerPost[p.id] ? " ("+openPerPost[p.id]+" open)" : "";
@@ -396,7 +449,14 @@
 
     html += '<div class="sectie-kop">Open punten'+(openHier.length?' <span class="teller">'+openHier.length+'</span>':'')+'</div>';
     html += openHier.length ? openHier.map(function(n){ return kaartHtml(n,"open"); }).join("")
-                            : '<div class="leeg">Geen openstaande punten voor deze post.</div>';
+                            : '<div class="leeg">'+(verborgenNotities ? 'Geen ongelezen openstaande punten.' : 'Geen openstaande punten voor deze post.')+'</div>';
+    var vcVerborgen = state.vc ? state.vc.open.filter(function(j){ return isGelezen("journaal", j.id); }).length
+                                  + state.vc.afw.filter(function(r){ return r.stand==="open" && isGelezen("afwijking", r.id); }).length : 0;
+    var verborgen = verborgenNotities + vcVerborgen;
+    if(state.gelezenOk && (verborgen || state.toonGelezen)){
+      html += '<div style="text-align:center;margin:4px 0 8px;"><button class="btn klein" data-actie="toonGelezen">'
+            + (state.toonGelezen ? 'Gelezen punten verbergen' : 'Gelezen punten tonen ('+verborgen+')') + '</button></div>';
+    }
 
     html += voertuigenHtml();
 
@@ -570,6 +630,9 @@
     else if(a==="vcTerugzetten") vcTerugzetten(id);
     else if(a==="afwArchief"){ state.afwArchiefOpen = !state.afwArchiefOpen; render(); }
     else if(a==="vcArchief"){ state.vcArchiefOpen = !state.vcArchiefOpen; render(); }
+    else if(a==="gelezenAan") zetGelezen(el.dataset.soort, id, true);
+    else if(a==="gelezenUit") zetGelezen(el.dataset.soort, id, false);
+    else if(a==="toonGelezen"){ state.toonGelezen = !state.toonGelezen; render(); }
     else if(a==="verwijderen") verwijderen(id);
     else if(a==="ververs"){ state.laden = false; laad(); toast("Verversen…"); }
     else if(a==="meer"){ state.dagen += 14; laad(); }
