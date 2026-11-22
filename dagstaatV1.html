@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dagplanning Brandweer · v19 nov 2026 A</title>
+<title>Dagplanning Brandweer · v22 nov 2026 A</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚒</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -679,7 +679,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 if(supa && window.Foto) Foto.koppel(supa, document);
 if(window.Herlaad && supa) Herlaad.start(supa, { app: 'dagstaat', veilig: function(){ var m = document.getElementById('modalOverlay'); return (!m || m.classList.contains('hidden')) && !(typeof State !== 'undefined' && State && State.opslaanBezig); } });
-const APP_VERSIE = '19 nov 2026 A';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
+const APP_VERSIE = '22 nov 2026 A';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
 
 // Pas dit aan zodra bekend is waar PloegCompleet definitief gehost wordt (bijv. een
 // submap naast Dagstaat op dezelfde NAS, of een heel ander adres). Relatief pad
@@ -1057,11 +1057,52 @@ async function loadAll(overslaanDag){
   // (Hier stond een eenmalige opstartregel over roosterdata uit het oorspronkelijke Excelbestand, die telkens werd geschreven
   // als het logboek leeg leek. Er werd niets ingeladen, en bij een niet-leesbaar logboek overschreef ze het echte logboek. Verwijderd.)
 }
+// Eén persoon mag maar één keer als extra in een dag staan. Eerdere versies controleerden dat niet: wie meerdere keren werd
+// toegevoegd (of toegevoegd terwijl hij als afwezig stond gemarkeerd) kwam er 2 of 3 keer in. Hier worden die dubbelen
+// opgeruimd (de eerste blijft, met de blokken van de eerste die er een lijst voor heeft); gasten (zonder personId) blijven.
+function ontdubbelExtraPersonen(dagData){
+  if(!dagData || !Array.isArray(dagData.extraPersonen)) return;
+  const gezien = new Map(), uit = [];
+  dagData.extraPersonen.forEach(x=>{
+    if(!x || !x.personId){ uit.push(x); return; }
+    const eerder = gezien.get(x.personId);
+    if(!eerder){ gezien.set(x.personId, x); uit.push(x); return; }
+    if(!eerder.blokken && x.blokken) eerder.blokken = x.blokken;
+  });
+  if(uit.length!==dagData.extraPersonen.length) dagData.extraPersonen = uit;
+}
+// Zet een persoon in de lijst van deze dag, zonder dubbelen. Geeft terug wat er gebeurde:
+//   'toegevoegd'  nieuw als extra erbij gezet
+//   'hersteld'    stond als afwezig gemarkeerd; weer in de lijst gezet
+//   'bestond'     stond al in de lijst (als extra of als lid van de dienstploeg); er is niets bijgekomen
+// opties.herstelAfwezig (standaard true): iemand die als afwezig staat gemarkeerd wordt weer zichtbaar gemaakt.
+function zetPersoonInDag(dagData, p, opties){
+  opties = opties || {};
+  const herstel = opties.herstelAfwezig!==false;
+  if(!dagData.extraPersonen) dagData.extraPersonen = [];
+  let wasAfwezig = false;
+  if(herstel && Array.isArray(dagData.afwezigen) && dagData.afwezigen.includes(p.id)){
+    dagData.afwezigen = dagData.afwezigen.filter(id=>id!==p.id);
+    wasAfwezig = true;
+  }
+  const bestaand = dagData.extraPersonen.find(x=>x.personId===p.id);
+  const inPloeg = !!dagData.ploegAanDienst && p.ploegId===dagData.ploegAanDienst;
+  if(bestaand){
+    if(opties.blokken && opties.blokken.length) bestaand.blokken = opties.blokken;
+    return wasAfwezig ? 'hersteld' : 'bestond';
+  }
+  if(inPloeg) return wasAfwezig ? 'hersteld' : 'bestond';
+  const nieuw = {id:uid(), personId:p.id, naam:p.naam};
+  if(opties.blokken && opties.blokken.length) nieuw.blokken = opties.blokken;
+  dagData.extraPersonen.push(nieuw);
+  return wasAfwezig ? 'hersteld' : 'toegevoegd';
+}
 function normaliseerDag(dagData){
   if(!dagData || dagData.blokken || !dagData.cellen) dagData = emptyDag(State.config);
   if(dagData.ploegAanDienst===undefined) dagData.ploegAanDienst = null;
   if(!dagData.cellen) dagData.cellen = {};
   if(!dagData.extraPersonen) dagData.extraPersonen = [];
+  ontdubbelExtraPersonen(dagData);
   if(!dagData.voertuigIndeling) dagData.voertuigIndeling = {dag:{},avond:{}};
   else if(!dagData.voertuigIndeling.dag && !dagData.voertuigIndeling.avond){
     dagData.voertuigIndeling = {dag:dagData.voertuigIndeling, avond:{}}; // oud plat formaat migreren
@@ -5365,7 +5406,7 @@ async function koppelDuikOefeningNaarPlanning(duikOefening){
     const aanwezig = getPersonRijenVoorDag(dagData).some(r=>r.rowId===personId);
     if(!aanwezig){
       const p = State.personen.find(x=>x.id===personId);
-      if(p){ dagData.extraPersonen = dagData.extraPersonen||[]; dagData.extraPersonen.push({id:uid(), personId:p.id, naam:p.naam}); toegevoegdAlsExtra++; }
+      if(p){ if(zetPersoonInDag(dagData, p, {herstelAfwezig:false})==='toegevoegd') toegevoegdAlsExtra++; }
     }
   });
   duikOefening.blokken.forEach(blokId=>{
@@ -5380,7 +5421,7 @@ async function koppelDuikOefeningNaarPlanning(duikOefening){
       const aanwezig = getPersonRijenVoorDag(dagData).some(r=>r.rowId===personId);
       if(!aanwezig){
         const p = State.personen.find(x=>x.id===personId);
-        if(p){ dagData.extraPersonen = dagData.extraPersonen||[]; dagData.extraPersonen.push({id:uid(), personId:p.id, naam:p.naam}); }
+        if(p) zetPersoonInDag(dagData, p, {herstelAfwezig:false});
       }
     });
     duikOefening.blokken.forEach(blokId=>{
@@ -7144,11 +7185,17 @@ function wireEvents(){
       if(blokVakjes.length && !gekozenBlokken.length){ alert('Kies minstens één blok waarin deze persoon hier werkt.'); return; }
       if(matchId){
         const p = State.personen.find(x=>x.id===matchId);
-        const nieuweExtra = {id:uid(), personId:p.id, naam:p.naam};
-        if(blokVakjes.length) nieuweExtra.blokken = gekozenBlokken;
-        dagData.extraPersonen.push(nieuweExtra);
-        await addLog(`${p.naam} (${postNaam(p.postId)}) toegevoegd aan de planning van vandaag.`, postId);
+        const uitkomst = zetPersoonInDag(dagData, p, {blokken: blokVakjes.length ? gekozenBlokken : null});
+        if(uitkomst==='bestond'){
+          alert(`${p.naam} staat al in de lijst van vandaag. Er is niemand bijgekomen.`);
+          return;
+        }
+        await addLog(uitkomst==='hersteld' ? `${p.naam} weer toegevoegd aan de lijst van vandaag (stond als afwezig).` : `${p.naam} (${postNaam(p.postId)}) toegevoegd aan de planning van vandaag.`, postId);
       } else {
+        if((dagData.extraPersonen||[]).some(x=>!x.personId && (x.naam||'').trim().toLowerCase()===typed.toLowerCase())){
+          alert(`${typed} staat al als gast in de lijst van vandaag.`);
+          return;
+        }
         dagData.extraPersonen.push({id:uid(), personId:null, naam:typed});
         await addLog(`${typed} (gast) toegevoegd aan de planning van vandaag.`, postId);
       }
