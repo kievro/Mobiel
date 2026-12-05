@@ -165,7 +165,8 @@
 
   function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
-  var PLOEG_URL = "https://gqqflxctuikbygqnbrli.supabase.co";
+  // PloegCompleet draait sinds september 2026 in het Dagstaat-project; het oude PLOEG-project is verlaten.
+  var PLOEG_URL = DAG_URL;
   async function laadPloegBolletje(persoonId){
     if(!persoonId) return;
     try{
