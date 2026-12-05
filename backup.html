@@ -56,25 +56,9 @@
     <div class="login-status" id="status-login-dagstaat"></div>
   </div>
 
-  <div class="project" id="inlog-ploeg">
-    <h2><span class="status-dot" id="dot-login-ploeg"></span> Inloggen — PLOEG-project</h2>
-    <p class="hint">Nodig voor een deel van de PloegCompleet-tabellen.</p>
-    <div class="login-rij">
-      <select id="naam-ploeg"><option>Bezig met laden…</option></select>
-      <input type="password" inputmode="numeric" id="pin-ploeg" placeholder="Pincode" maxlength="6" style="width:100px;">
-      <button class="secundair" id="btnLoginPloeg">Inloggen</button>
-    </div>
-    <div class="login-status" id="status-login-ploeg"></div>
-  </div>
-
   <div class="project" id="project-dagstaat">
     <h2><span class="status-dot" id="dot-dagstaat"></span> Dagstaat-project</h2>
     <div id="tabellen-dagstaat"></div>
-  </div>
-
-  <div class="project" id="project-ploeg">
-    <h2><span class="status-dot" id="dot-ploeg"></span> PLOEG-project (verlaten sinds september 2026 — alle tabellen zijn gemigreerd naar Dagstaat hierboven; deze sectie is alleen nog nuttig als er onverhoopt nog iets in dit oude project achterbleef)</h2>
-    <div id="tabellen-ploeg"></div>
   </div>
 
   <button id="startBtn">Back-up maken (ook zonder inloggen — dan ontbreken beveiligde tabellen)</button>
@@ -110,17 +94,6 @@ const PROJECTEN = {
       "duik_normen", "duik_instellingen", "duik_registraties", "duik_logregels", "duik_oefeningen"
     ],
     accessToken: null
-  },
-  ploeg: {
-    naam: "PLOEG",
-    url: "https://gqqflxctuikbygqnbrli.supabase.co",
-    key: "sb_publishable_8MFTS2ygpMxPwsl1-EH1aQ_GvmxQAtC",
-    tabellen: [
-      "diensten", "dienst_slots", "reacties", "reacties_log", "toewijzingen",
-      "leden_extra", "leden_publiek", "instellingen", "meldingen",
-      "push_subscriptions", "verzonden_meldingen", "login_log"
-    ],
-    accessToken: null
   }
 };
 
@@ -131,25 +104,19 @@ function renderTabelLijst(projectKey){
   ).join("");
 }
 renderTabelLijst("dagstaat");
-renderTabelLijst("ploeg");
 
 // ---------- Inloggen (optioneel, per project) ----------
 async function laadNamenVoorBeideLogins(){
   const dagstaatSelect = document.getElementById("naam-dagstaat");
-  const ploegSelect = document.getElementById("naam-ploeg");
   try{
     const url = `${PROJECTEN.dagstaat.url}/rest/v1/personen?select=id,naam`;
     const res = await fetch(url, { headers: { apikey: PROJECTEN.dagstaat.key, Authorization: "Bearer " + PROJECTEN.dagstaat.key } });
     const data = await res.json();
     const personen = (data||[]).slice().sort((a,b)=> (a.naam||"").localeCompare(b.naam||""));
     const optiesHtml = personen.map(p=>`<option value="${p.id}">${p.naam}</option>`).join("");
-    // Dezelfde, complete Dagstaat-personeelslijst voor beide inlogschermen --
-    // 'leden_publiek' bij PLOEG is namelijk geen volledige namenlijst, maar een
-    // aanvullende tabel (rol/correcties) op dezelfde, gedeelde persoon-ID's.
     dagstaatSelect.innerHTML = optiesHtml;
-    ploegSelect.innerHTML = optiesHtml;
   }catch(e){
-    dagstaatSelect.innerHTML = ploegSelect.innerHTML = `<option value="">(kon namenlijst niet laden)</option>`;
+    dagstaatSelect.innerHTML = `<option value="">(kon namenlijst niet laden)</option>`;
   }
 }
 laadNamenVoorBeideLogins();
@@ -166,7 +133,7 @@ async function login(projectKey){
   try{
     const res = await fetch(project.url + "/functions/v1/login-pin", {
       method: "POST", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify(projectKey==="ploeg" ? {id: persoonId, pin} : {persoonId, pin})
+      body: JSON.stringify({persoonId, pin})
     });
     const json = await res.json();
     if(json && json.ok && json.access_token){
@@ -186,7 +153,6 @@ async function login(projectKey){
   }
 }
 document.getElementById("btnLoginDagstaat").addEventListener("click", ()=>login("dagstaat"));
-document.getElementById("btnLoginPloeg").addEventListener("click", ()=>login("ploeg"));
 
 // ---------- Back-up zelf ----------
 async function haalTabelOp(project, tabelNaam){
@@ -231,8 +197,7 @@ document.getElementById("startBtn").addEventListener("click", async () => {
 
   const geheel = {
     gemaakt_op: new Date().toISOString(),
-    dagstaat: await backupProject("dagstaat"),
-    ploeg: await backupProject("ploeg")
+    dagstaat: await backupProject("dagstaat")
   };
 
   const blob = new Blob([JSON.stringify(geheel, null, 2)], { type: "application/json" });
