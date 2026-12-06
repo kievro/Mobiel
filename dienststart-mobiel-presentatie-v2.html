@@ -109,6 +109,8 @@
   #presentatie .pr-inhoud.pr-kolommen{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;}
   #presentatie .pr-inhoud.pr-lijst{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
   #presentatie .pr-inhoud.pr-midden{align-content:center;}
+  #presentatie .pr-inhoud.pr-notities{grid-template-columns:minmax(0,1fr);align-content:start;}
+  #presentatie .pr-notitie-kop{color:var(--lime);font-weight:700;font-size:.78em;margin-bottom:calc(4px * var(--pr-u));}
   #presentatie .pr-kaart{min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:calc(11px * var(--pr-u)) calc(14px * var(--pr-u));font-size:calc(var(--pr-font) * var(--pr-u));line-height:1.25;white-space:pre-wrap;overflow-wrap:anywhere;}
   #presentatie .pr-kaart.pr-waarschuwing{border-left:4px solid var(--amber);}
   #presentatie .pr-kaart.pr-belangrijk{border-left:4px solid var(--red);}
@@ -710,7 +712,7 @@
     var notities=D.notities.data.filter(function(n){return n.status==='gepubliceerd' && (!n.ploeg_id || (ploeg && n.ploeg_id===ploeg));});
     if(!D.notities.ok) dias.push({titel:'Dienstnotities',sub:'Ophalen mislukt',html:prKaart('Dienstnotities konden niet worden opgehaald.','pr-waarschuwing')});
     else if(!notities.length) dias.push({titel:'Dienstnotities',sub:'Aandachtspunten voor deze dienst',html:prKaart('Geen gepubliceerde notities voor deze ploeg of post.')});
-    else notities.forEach(function(n,i){dias.push({titel:'Dienstnotities',sub:'Notitie '+(i+1)+' van '+notities.length+' · '+(n.ploeg_id?ploegNaam(n.ploeg_id):'Hele post'),html:'<div class="pr-kaart">'+esc(n.tekst)+(n.bron?'<div class="pr-meta">Bron: '+esc(n.bron)+'</div>':'')+'</div>'});});
+    else dias.push({titel:'Dienstnotities',sub:notities.length+' '+(notities.length===1?'notitie':'notities')+' voor deze dienst',klasse:'pr-notities',html:notities.map(function(n,i){return '<div class="pr-kaart"><div class="pr-notitie-kop">'+(i+1)+'. '+esc(n.ploeg_id?ploegNaam(n.ploeg_id):'Hele post')+'</div>'+esc(n.tekst)+(n.bron?'<div class="pr-meta">Bron: '+esc(n.bron)+'</div>':'')+'</div>';}).join('')});
     dias.push(prSectie('overdracht','Open overdrachtspunten','Wat nemen we over van de vorige dienst?'));
     dias.push(prSectie('voertuig','Open voertuigmeldingen','Afwijkingen en aandachtspunten'));
     dias.push(prSectie('oefening','Oefeningen vandaag','Vakbekwaamheid en oefenplanning'));
