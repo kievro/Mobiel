@@ -398,6 +398,15 @@
   }
 
   function zichtbaar(n){ return n.status==="gepubliceerd" || n.aangemaakt_door_id===state.ik; }
+  // De doelgroep van de notitie bepaalt de briefing, nooit de taak van de schrijver.
+  function dienstPloeg(){ return state.data && state.data.dag && state.data.dag.ploegAanDienst || null; }
+  function inBriefing(n, ploeg){ return n.status==='gepubliceerd' && (!n.ploeg_id || (!!ploeg && n.ploeg_id===ploeg)); }
+  function briefingReden(n, ploeg){
+    if(n.status!=='gepubliceerd') return 'Niet in presentatie: nog niet gepubliceerd.';
+    if(!n.ploeg_id || n.ploeg_id===ploeg) return 'Zichtbaar in presentatie.';
+    return !ploeg ? 'Niet in presentatie: dienstdoende ploeg is nog niet bekend in Dagstaat.' : 'Niet in presentatie: bedoeld voor '+ploegNaam(n.ploeg_id)+', aan dienst is '+ploegNaam(ploeg)+'.';
+  }
+
   function notitieHtml(n){
     var concept = n.status==="concept";
     var eigen = n.aangemaakt_door_id===state.ik || magAlles();
@@ -409,6 +418,7 @@
       + (gelezen ? '<span class="badge gelezen">✓ voorgelezen '+tijdLabel(n.voorgelezen_op)+'</span>' : '')+'</div>';
     h += '<div class="tekst" style="margin-top:6px">'+esc(n.tekst)+'</div>';
     h += '<div class="meta">'+(n.bron?esc(n.bron)+" · ":"")+'sinds '+dagLabel(n.datum)+(n.eind_datum?" · tot "+dagLabel(n.eind_datum):"")+'</div>';
+    h += '<div class="meta" style="margin-top:5px;color:'+(inBriefing(n,dienstPloeg())?'#4CAF7D':'var(--amber)')+'">'+esc(briefingReden(n,dienstPloeg()))+'</div>';
     if(magSchrijven() && eigen){
       h += '<div class="acties">'
         + (concept ? '<button class="btn primair" data-actie="publiceer" data-id="'+n.id+'">Publiceren</button>' : '<button class="btn" data-actie="naarConcept" data-id="'+n.id+'">Terug naar concept</button>')
@@ -426,12 +436,12 @@
 
     // --- bovenste samenvatting
     var nOverdracht=D.overdracht.data.length, nAfw=D.vc.data.journaal.length+D.vc.data.afw.length;
-    var gepubl = D.notities.data.filter(function(n){return n.status==="gepubliceerd";});
+    var gepubl = D.notities.data.filter(function(n){return inBriefing(n,dienstPloeg());});
     var concepten = D.notities.data.filter(function(n){return n.status==="concept" && n.aangemaakt_door_id===state.ik;});
     var belangrijk = D.meded.data.filter(function(m){ return (!m.post_ids||!m.post_ids.length||m.post_ids.indexOf(p)!==-1) && m.belangrijk; }).length;
     html += '<div class="samenvatting">'
       + chip("#s-meded", "📣 "+belangrijk+" belangrijk", belangrijk>0)
-      + chip("#s-notities", "📝 "+gepubl.length+" notities", false)
+      + chip("#s-notities", "📝 "+gepubl.length+" in briefing", false)
       + chip("#s-overdracht", "🔁 "+nOverdracht+" open overdracht", nOverdracht>0)
       + chip("#s-voertuig", "🚒 "+nAfw+" voertuigmeldingen", nAfw>0)+'</div>';
     if(dag && dag.bijzonderheden) html += '<div class="bijz"><div class="eyebrow" style="margin-top:0;color:#FF8A80">Bijzonderheden dagstaat</div>'+esc(dag.bijzonderheden)+'</div>';
@@ -445,6 +455,7 @@
     // --- dienstnotities
     var sichtbare = D.notities.data.filter(zichtbaar);
     var nh = foutBlok(D.notities);
+    if(!dienstPloeg()) nh += '<div class="regel afw">Dienstdoende ploeg nog niet bekend in Dagstaat. Alleen gepubliceerde notities voor de hele post worden in de presentatie en voorleesstand getoond.</div>';
     if(D.notities.ok && state.notitiesTabelMist) nh += '<div class="regel afw">De notitietabel bestaat nog niet. Draai eerst het SQL-bestand voor dienstnotities.</div>';
     nh += '<div class="rij-knoppen" style="margin-top:0">'
       + (gepubl.length ? '<button class="btn primair groot" data-actie="voorlees">🔊 Voorlezen ('+gepubl.length+')</button>' : '')
@@ -601,7 +612,7 @@
       +'<div class="veld"><label>Zichtbaar vanaf</label><input type="date" id="fVan" value="'+esc(n?n.datum:d)+'"></div>'
       +'<div class="veld"><label>Tot en met (leeg = tot je hem op klaar zet)</label><input type="date" id="fTot" value="'+esc(n&&n.eind_datum||"")+'"></div>'
       +'<div class="rij-knoppen"><button class="btn groot" id="fConcept">Als concept bewaren</button><button class="btn primair groot" id="fPubl">Publiceren</button><button class="btn groot" id="fSluit">Annuleren</button></div>'
-      +'<div class="meta" style="margin-top:8px">Een concept ziet alleen jij. Na publiceren ziet de gekozen ploeg het in de briefing.</div></div></div>';
+      +'<div class="meta" style="margin-top:8px">Een concept ziet alleen jij. Voor de presentatie geldt de gekozen doelgroep: de dienstdoende ploeg of de hele post. Een taak in de planning is niet nodig.</div></div></div>';
     document.getElementById("sheetHouder").innerHTML=h;
     function sluit(){ state.sheetOpen=false; document.getElementById("sheetHouder").innerHTML=""; }
     document.getElementById("fSluit").onclick=function(){ sluit(); laadEnRender(); };
@@ -623,7 +634,7 @@
 
   // ---------- voorleesstand ----------
   function voorlees(){
-    var lijst=state.notities.filter(function(n){return n.status==="gepubliceerd";});
+    var lijst=state.notities.filter(function(n){return inBriefing(n,dienstPloeg());});
     if(!lijst.length) return;
     var i=0, el=document.getElementById("voorlees");
     el.classList.remove("hidden"); state.sheetOpen=true;
@@ -752,10 +763,11 @@
     dias.push(med);
     // Alleen gepubliceerde notities voor de dienstdoende ploeg of de hele post.
     // Bij onbekende ploeg geen ploeggebonden notities tonen. Concepten nooit projecteren.
-    var notities=D.notities.data.filter(function(n){return n.status==='gepubliceerd' && (!n.ploeg_id || (ploeg && n.ploeg_id===ploeg));});
+    var notities=D.notities.data.filter(function(n){return inBriefing(n,ploeg);});
     if(!D.notities.ok) dias.push({titel:'Dienstnotities',sub:'Ophalen mislukt',html:prKaart('Dienstnotities konden niet worden opgehaald.','pr-waarschuwing')});
     else if(!notities.length) dias.push({titel:'Dienstnotities',sub:'Aandachtspunten voor deze dienst',html:prKaart('Geen gepubliceerde notities voor deze ploeg of post.')});
     else dias.push({titel:'Dienstnotities',sub:notities.length+' '+(notities.length===1?'notitie':'notities')+' voor deze dienst',klasse:'pr-notities',html:notities.map(function(n,i){return '<div class="pr-kaart"><div class="pr-notitie-kop">'+(i+1)+'. '+esc(n.ploeg_id?ploegNaam(n.ploeg_id):'Hele post')+'</div>'+esc(n.tekst)+(n.bron?'<div class="pr-meta">Bron: '+esc(n.bron)+'</div>':'')+'</div>';}).join('')});
+    if(!ploeg && D.notities.ok) dias[dias.length-1].html=prKaart('Dienstdoende ploeg onbekend. Alleen notities voor de hele post worden getoond.','pr-waarschuwing')+dias[dias.length-1].html;
     dias.push(prSectie('overdracht','Open overdrachtspunten','Wat nemen we over van de vorige dienst?'));
     dias.push(prSectie('voertuig','Open voertuigmeldingen','Afwijkingen en aandachtspunten'));
     dias.push({titel:'Oefenplanning',sub:'Deze dienst en de eerstvolgende geplande oefendiensten',html:prOefeningen(D),klasse:'pr-oefenen'});
@@ -766,7 +778,7 @@
   }
   function prTeken(){
     var el=document.getElementById('presentatie'), dia=pr.dias[pr.index];
-    el.innerHTML='<header class="pr-top"><div class="pr-merk">DIGITALISERING 24-UURSDIENST · BRANDWEER GELDERLAND MIDDEN</div><div class="pr-context">'+esc(pr.context)+'</div></header>'
+    el.innerHTML='<header class="pr-top"><div class="pr-merk">24-UURSDIENST · BRANDWEER GELDERLAND MIDDEN</div><div class="pr-context">'+esc(pr.context)+'</div></header>'
       +'<main class="pr-main"><h1>'+esc(dia.titel)+'</h1><div class="pr-sub">'+esc(dia.sub)+'</div><div id="prInhoud" class="pr-inhoud '+(dia.klasse||'')+'">'+dia.html+'</div></main>'
       +'<div class="pr-voortgang"><div style="width:'+((pr.index+1)/pr.dias.length*100)+'%"></div></div>'
       +'<footer class="pr-footer"><button class="btn" id="prVorige" '+(pr.index===0?'disabled':'')+'>‹ Vorige</button><span class="pr-teller">'+(pr.index+1)+' / '+pr.dias.length+' · stand '+esc(pr.tijd)+'</span>'
