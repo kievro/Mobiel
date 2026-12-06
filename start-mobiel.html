@@ -113,7 +113,7 @@
     <div style="display:flex;gap:8px;align-items:center;"><span id="kopActies"></span><button class="btn-wissel" id="btnAndereGebruiker">wissel</button></div>
   </div>
 
-  <a class="tegel" href="./dienststart-mobiel.html" style="margin-bottom:12px;border-color:var(--red);flex-direction:row;justify-content:center;gap:14px;padding:20px 14px;">
+  <a class="tegel hidden" id="tegelDienststart" href="./dienststart-mobiel.html" style="margin-bottom:12px;border-color:var(--red);flex-direction:row;justify-content:center;gap:14px;padding:20px 14px;">
     <div class="tegel-icoon">🚨</div>
     <div><div class="tegel-naam" style="font-size:20px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen</div></div>
   </a>
@@ -195,6 +195,10 @@
       location.reload();
     });
     laadPloegBolletje(loginState.gekozenId);
+    // Start dienst alleen voor bevelvoerder, pco en beheer
+    supa.rpc("get_rol",{p_persoon_id:loginState.gekozenId}).then(function(r){
+      if(r && r.data && ["beheer","pco","bevelvoerder"].indexOf(r.data)!==-1) document.getElementById("tegelDienststart").classList.remove("hidden");
+    });
   }
 
   // ---------- Persoonlijke pincode-login (zelfde systeem als Dagstaat/Dashboard/Bezetting) ----------
