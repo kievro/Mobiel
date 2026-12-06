@@ -954,6 +954,13 @@ async function loadAll(overslaanDag){
   ]);
   State.config = config;
   if(Array.isArray(State.config.specialismen)) State.config.specialismen = vulSpecialismenAan(normSpecLijst(State.config.specialismen));
+  // Alle opleidingen van de kwalificatiepagina zijn ook specialismen: één lijst, afvinken kan hier én daar.
+  try{
+    const kw = await supa.from('kwal_items').select('specialisme,naam,volgorde').eq('actief', true).order('volgorde');
+    if(!kw.error && Array.isArray(State.config.specialismen)){
+      (kw.data||[]).forEach(r=>{ const sp = r.specialisme || r.naam; if(sp && !State.config.specialismen.includes(sp)) State.config.specialismen.push(sp); });
+    }
+  }catch(e){ /* kwalificatietabellen (nog) niet aanwezig: dan blijft de lijst zoals ze was */ }
   State.config.posten = ((postenResultaat && !postenResultaat.error) ? (postenResultaat.data||[]) : []).map(r=>({
     id: r.id, naam: r.naam, voertuigFuncties: r.voertuig_functies||[]
   }));
