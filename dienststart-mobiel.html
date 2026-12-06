@@ -250,6 +250,7 @@
   }
 
   async function laadEnRender(){
+    if(!document.getElementById("inhoud")) return;
     if(state.sheetOpen) return;   // niet midden in het typen verversen
     var p=postId(), d=sleutel(state.datum);
     var inh=document.getElementById("inhoud");
@@ -561,7 +562,7 @@
     document.getElementById("btnVorigeDag").addEventListener("click", function(){ state.datum=startVanDag(new Date(state.datum.getTime()-86400000+3600000)); laadEnRender(); });
     document.getElementById("btnVolgendeDag").addEventListener("click", function(){ state.datum=startVanDag(new Date(state.datum.getTime()+86400000+3600000)); laadEnRender(); });
     document.getElementById("btnVandaag").addEventListener("click", function(){ state.datum=startVanDag(new Date()); laadEnRender(); });
-    supa.rpc("get_rol",{p_persoon_id:state.ik}).then(function(r){ if(r && r.data){ state.rol=r.data; if(state.data) render(); } });
+    supa.rpc("get_rol",{p_persoon_id:state.ik}).then(function(r){ if(r && r.data){ state.rol=r.data; if(!magSchrijven()){ document.getElementById("app").innerHTML='<div style="padding:30px 10px;text-align:center"><p>Start dienst is alleen voor bevelvoerders en ploegcommandanten.</p><a class="link" href="./index.html">‹ Terug naar Brandweer Mobiel</a></div>'; return; } if(state.data) render(); } });
     laadEnRender();
     setInterval(laadEnRender, 120000);
   }
