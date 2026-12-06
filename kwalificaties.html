@@ -139,7 +139,7 @@
   function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
   function postNaam(id){ var p=POSTEN.filter(function(x){return x.id===id;})[0]; return p?p.naam:(id||"—"); }
 
-  var S = { spec:{}, ik:null, items:[], eisen:[], status:{}, plaats:[], personen:[], tab:"post1", zoek:"", ploeg:"", alleenTekort:false, verberg:{} };
+  var S = { vast:[], spec:{}, ik:null, items:[], eisen:[], status:{}, plaats:[], personen:[], tab:"post1", zoek:"", ploeg:"", alleenTekort:false, verberg:{} };
 
   // ---------------- toast ----------------
   var toastT;
@@ -213,6 +213,7 @@
     S.items=q[0].data; S.eisen=q[1].data; S.plaats=q[3].data; S.personen=q[4].data;
     S.status={}; q[2].data.forEach(function(r){ if(r.status==="bezig") S.status[r.persoon_id+"|"+r.item_id]="bezig"; });
     S.spec={}; S.personen.forEach(function(p){ S.spec[p.id]=p.specialismen||[]; });
+    try{ var v=await supa.rpc("kwal_vast"); S.vast=(v&&v.data)||[]; }catch(e){ S.vast=[]; }
   }
   async function start(){
     var rol=null;
@@ -474,25 +475,38 @@
     });
   }
 
-  // ---------------- eisen beheren ----------------
+  // ---------------- eisen en lijst beheren ----------------
+  function isVast(i){ return S.vast.indexOf(spNaam(i))!==-1; }
+  function aantalMet(i){ var n=0; for(var pid in S.spec){ if((S.spec[pid]||[]).indexOf(spNaam(i))!==-1) n++; } return n; }
   function eisenHtml(){
-    var h='<div class="sub" style="margin-bottom:10px">Wat is nodig op welke post. Een wijziging werkt direct door in alle lijsten. Bij “gepland” kun je bijvoorbeeld Q2-2026 zetten als de opleiding er nog moet komen.</div>'
-      +'<div class="tabel-wrap" style="max-height:none"><table class="kw eisen"><thead><tr><th class="naamkol">Opleiding</th><th>Categorie</th><th>Gegeven door</th>';
+    var h='<div class="sub" style="margin-bottom:10px">Hier beheer je de lijst: naam, categorie en wie het geeft aanpassen, volgorde wijzigen, toevoegen en verwijderen. Een wijziging werkt direct door in Dagstaat (Personeel en Instellingen). Opleidingen met een 🔒 gebruikt de voertuigindeling of het duikteam, die kun je niet hernoemen of verwijderen. Bij “gepland” kun je bijvoorbeeld Q2-2026 zetten als de opleiding er nog moet komen.</div>'
+      +'<div class="tabel-wrap" style="max-height:none"><table class="kw eisen"><thead><tr><th></th><th class="naamkol">Opleiding</th><th>Categorie</th><th>Gegeven door</th><th>Personen</th>';
     POSTEN.forEach(function(p){ h+='<th>'+esc(p.naam)+'</th><th>Gepland</th>'; });
     h+='<th></th></tr></thead><tbody>';
-    S.items.forEach(function(i){
-      h+='<tr><td class="naamkol">'+esc(i.naam)+'</td><td>'+esc(catVan(i))+'</td><td>'+esc(i.bron||"")+'</td>';
+    S.items.forEach(function(i,idx){
+      var vast=isVast(i);
+      h+='<tr><td style="white-space:nowrap"><button class="btn" data-op="'+esc(i.id)+'" title="Omhoog"'+(idx===0?" disabled":"")+'>▲</button><button class="btn" data-neer="'+esc(i.id)+'" title="Omlaag"'+(idx===S.items.length-1?" disabled":"")+'>▼</button></td>'
+        +'<td class="naamkol">'+(vast?'🔒 ':'')+'<input type="text" data-naam="'+esc(i.id)+'" value="'+esc(i.naam)+'"'+(vast?' disabled title="Wordt door de voertuigindeling of het duikteam gebruikt"':"")+' style="min-width:210px"></td>'
+        +'<td><input type="text" list="catLijst" data-cat="'+esc(i.id)+'" value="'+esc(i.categorie||"")+'" placeholder="Categorie" style="min-width:150px"></td>'
+        +'<td><input type="text" data-bron="'+esc(i.id)+'" value="'+esc(i.bron||"")+'" placeholder="Bogo, Intern…" style="min-width:100px"></td>'
+        +'<td class="voortgang">'+aantalMet(i)+'</td>';
       POSTEN.forEach(function(p){
         var e=eisVoor(p.id,i.id);
         h+='<td>'+selectHtml([["","—"],["verplicht","verplicht"],["optioneel","optioneel"]],e?e.niveau:"",'data-eis="'+p.id+'|'+esc(i.id)+'"')+'</td>'
-          +'<td><input type="text" data-gepland="'+p.id+'|'+esc(i.id)+'" value="'+esc(e&&e.gepland||"")+'"'+(e?"":" disabled")+' placeholder="bv. Q2-2026"></td>';
+          +'<td><input type="text" data-gepland="'+p.id+'|'+esc(i.id)+'" value="'+esc(e&&e.gepland||"")+'"'+(e?"":" disabled")+' placeholder="bv. Q2-2026" style="width:100px"></td>';
       });
-      h+='<td><button class="btn" data-weg="'+esc(i.id)+'" title="Opleiding uit de lijst halen">✕</button></td></tr>';
+      h+='<td><button class="btn" data-weg="'+esc(i.id)+'" title="'+(vast?"Kan niet worden verwijderd":"Opleiding verwijderen")+'"'+(vast?" disabled":"")+'>✕</button></td></tr>';
     });
-    h+='</tbody></table></div>'
+    h+='</tbody></table></div><datalist id="catLijst">'+categorieen().map(function(n){return '<option value="'+esc(n)+'">';}).join("")+'</datalist>'
       +'<h2 style="margin:24px 0 8px;font-size:20px;text-transform:uppercase;">Opleiding toevoegen</h2>'
-      +'<div class="toolbar"><input type="text" id="nieuwNaam" placeholder="Naam van de opleiding" style="min-width:260px"><input type="text" id="nieuwBron" placeholder="Gegeven door (Bogo, Intern…)"><input type="text" id="nieuwCat" list="catLijst" placeholder="Categorie"><datalist id="catLijst">'+categorieen().map(function(n){return '<option value="'+esc(n)+'">';}).join("")+'</datalist><button class="btn btn-primary" id="nieuwKnop">Toevoegen</button></div>';
+      +'<div class="toolbar"><input type="text" id="nieuwNaam" placeholder="Naam van de opleiding" style="min-width:260px"><input type="text" id="nieuwBron" placeholder="Gegeven door (Bogo, Intern…)"><input type="text" id="nieuwCat" list="catLijst" placeholder="Categorie"><button class="btn btn-primary" id="nieuwKnop">Toevoegen</button></div>'
+      +'<div class="sub">De nieuwe opleiding verschijnt ook als specialisme bij Personeel in Dagstaat.</div>';
     return h;
+  }
+  async function updItem(id,velden){
+    var res=await supa.from("kwal_items").update(velden).eq("id",id);
+    if(res.error){ toast("Opslaan mislukt: "+res.error.message); return false; }
+    Object.assign(itemById(id),velden); return true;
   }
   function koppelEisen(){
     document.querySelectorAll("select[data-eis]").forEach(function(s){
@@ -515,26 +529,56 @@
         rij.gepland=inp.value.trim()||null;
       };
     });
+    document.querySelectorAll("input[data-cat]").forEach(function(inp){
+      inp.onchange=async function(){ if(await updItem(inp.dataset.cat,{categorie:inp.value.trim()||null})) render(); };
+    });
+    document.querySelectorAll("input[data-bron]").forEach(function(inp){
+      inp.onchange=async function(){ await updItem(inp.dataset.bron,{bron:inp.value.trim()||null}); };
+    });
+    document.querySelectorAll("input[data-naam]").forEach(function(inp){
+      inp.onchange=async function(){
+        var i=itemById(inp.dataset.naam), nieuw=inp.value.trim(), oud=spNaam(i);
+        if(!nieuw||nieuw===oud){ inp.value=i.naam; return; }
+        var n=aantalMet(i);
+        if(n>0 && !confirm("“"+oud+"” hernoemen naar “"+nieuw+"”?\n\nDe naam verandert ook bij de "+n+" personen die dit hebben, en in Dagstaat.")){ inp.value=i.naam; return; }
+        var res=await supa.rpc("kwal_hernoem",{p_item_id:i.id,p_nieuw:nieuw});
+        if(res.error){ toast(res.error.message); inp.value=i.naam; return; }
+        for(var pid in S.spec){ S.spec[pid]=(S.spec[pid]||[]).map(function(x){return x===oud?nieuw:x;}); }
+        i.naam=nieuw; i.specialisme=nieuw; render();
+      };
+    });
+    function wissel(id,delta){
+      var idx=S.items.findIndex(function(x){return x.id===id;}), k=idx+delta;
+      if(k<0||k>=S.items.length) return;
+      var a=S.items[idx], b=S.items[k], va=a.volgorde, vb=b.volgorde;
+      if(va===vb){ vb=va+delta; }
+      Promise.all([supa.from("kwal_items").update({volgorde:vb}).eq("id",a.id),supa.from("kwal_items").update({volgorde:va}).eq("id",b.id)]).then(function(r){
+        if(r[0].error||r[1].error){ toast("Verplaatsen mislukt"); return; }
+        a.volgorde=vb; b.volgorde=va; S.items.sort(function(x,y){return x.volgorde-y.volgorde;}); render();
+      });
+    }
+    document.querySelectorAll("button[data-op]").forEach(function(b){ b.onclick=function(){ wissel(b.dataset.op,-1); }; });
+    document.querySelectorAll("button[data-neer]").forEach(function(b){ b.onclick=function(){ wissel(b.dataset.neer,1); }; });
     document.querySelectorAll("button[data-weg]").forEach(function(b){
       b.onclick=async function(){
-        var i=itemById(b.dataset.weg);
-        if(!confirm("“"+i.naam+"” uit de lijst halen? De vinkjes blijven bewaard.")) return;
-        var res=await supa.from("kwal_items").update({actief:false}).eq("id",i.id);
-        if(res.error){ toast("Mislukt: "+res.error.message); return; }
-        S.items=S.items.filter(function(x){return x.id!==i.id;}); render();
+        var i=itemById(b.dataset.weg), n=aantalMet(i);
+        if(!confirm("“"+i.naam+"” definitief verwijderen?\n\n"+(n? "Het wordt weggehaald bij "+n+" personen en uit de specialismen in Dagstaat." : "Niemand heeft dit nu.")+"\nDit kan niet ongedaan worden gemaakt.")) return;
+        var res=await supa.rpc("kwal_verwijder",{p_item_id:i.id});
+        if(res.error){ toast(res.error.message); return; }
+        var sp=spNaam(i);
+        for(var pid in S.spec){ S.spec[pid]=(S.spec[pid]||[]).filter(function(x){return x!==sp;}); }
+        S.items=S.items.filter(function(x){return x.id!==i.id;});
+        S.eisen=S.eisen.filter(function(e){return e.item_id!==i.id;});
+        render();
       };
     });
     var nk=document.getElementById("nieuwKnop");
     if(nk) nk.onclick=async function(){
       var naam=document.getElementById("nieuwNaam").value.trim(); if(!naam) return;
-      var bron=document.getElementById("nieuwBron").value.trim()||null;
-      var id=naam.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,30)+"_"+Math.random().toString(36).slice(2,5);
-      var vo=S.items.reduce(function(m,i){return Math.max(m,i.volgorde);},0)+10;
-      var cat=document.getElementById("nieuwCat").value.trim()||null;
-      var rij={id:id,naam:naam,specialisme:naam,bron:bron,volgorde:vo,actief:true,categorie:cat};
-      var res=await supa.from("kwal_items").insert(rij);
-      if(res.error){ toast("Toevoegen mislukt: "+res.error.message); return; }
-      S.items.push(rij); render();
+      var res=await supa.rpc("kwal_voeg_toe",{p_naam:naam,p_bron:document.getElementById("nieuwBron").value,p_categorie:document.getElementById("nieuwCat").value});
+      if(res.error){ toast(res.error.message); return; }
+      try{ await laad(); }catch(e){ toast("Toegevoegd, maar verversen mislukte: "+e.message); }
+      render();
     };
   }
 
