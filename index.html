@@ -118,6 +118,11 @@
 
   <div id="mededelingenWrap"></div>
 
+  <a class="tegel hidden" id="tegelDienststart" href="./dienststart-mobiel.html" style="margin-bottom:12px;border-color:var(--red);flex-direction:row;justify-content:center;gap:14px;padding:20px 14px;">
+    <div class="tegel-icoon">🚨</div>
+    <div><div class="tegel-naam" style="font-size:20px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen</div></div>
+  </a>
+
   <div class="tegel-grid">
     <a class="tegel" href="./dagstaat-mobiel.html">
       <div class="tegel-icoon">📋</div>
@@ -258,6 +263,7 @@
       var rolRes = await supa.from("personeel_auth").select("rol").eq("persoon_id", persoonId).maybeSingle();
       var rol = rolRes.data && rolRes.data.rol;
       if(["bevelvoerder","pco","beheer"].indexOf(rol) === -1) return;
+      var dsT = document.getElementById("tegelDienststart"); if(dsT) dsT.classList.remove("hidden");
       document.getElementById("tegelOverdracht").classList.remove("hidden");
       var telRes = await supa.from("overdrachten").select("id", { count: "exact", head: true }).eq("is_open", true);
       // Openstaande voertuigmeldingen (uit de voertuigcontrole) horen bij het totaal, maar alleen van voertuigen die
