@@ -218,6 +218,9 @@
   function sleutel(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
   function slug(l){ return String(l).toLowerCase().replace(/\s+/g,"-"); }
   function tijdLabel(iso){ var d=new Date(iso); return pad(d.getHours())+":"+pad(d.getMinutes()); }
+  function schoonOms(t){ t=String(t||"").trim(); if(!t || t.charAt(0)==="[" || t.charAt(0)==="{" || t.length>400) return ""; return t.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim().slice(0,200); }
+  function agendaTijd(a){ var d=new Date(a.start_tijd); if(d.getUTCHours()===0 && d.getUTCMinutes()===0) return dagLabel(a.start_tijd)+" · hele dag"; return dagLabel(a.start_tijd)+" "+tijdLabel(a.start_tijd)+(a.eind_tijd?"\u2013"+tijdLabel(a.eind_tijd):""); }
+  function geannuleerd(a){ return /^\s*(canceled|cancelled|geannuleerd)\b/i.test(a.titel||""); }
   function dagLabel(iso){ return new Date(iso).toLocaleDateString("nl-NL",{weekday:"short",day:"numeric",month:"short"}); }
   function postId(){ return document.getElementById("postSelect").value; }
   function magSchrijven(){ return SCHRIJF_ROLLEN.indexOf(state.rol)!==-1; }
@@ -410,19 +413,20 @@
 
     // --- verkeer en afsluitingen + agenda
     var AFS = /afsluit|afgesloten|omleiding|wegwerk|stremming/i;
-    var agendaAfs = D.agenda.data.filter(function(a){ return AFS.test((a.titel||"")+" "+(a.omschrijving||"")); });
-    var agendaRest = D.agenda.data.filter(function(a){ return agendaAfs.indexOf(a)===-1; });
+    var agendaAlle = D.agenda.data.filter(function(a){ return !geannuleerd(a); });
+    var agendaAfs = agendaAlle.filter(function(a){ return AFS.test(a.titel||""); });
+    var agendaRest = agendaAlle.filter(function(a){ return agendaAfs.indexOf(a)===-1; });
     var weg = D.weg.data;
     var vh = foutBlok(D.weg)+foutBlok(D.agenda);
     vh += weg.map(function(w){
       return '<div class="regel afw">🚧 <strong>'+esc([w.plaats,w.straat].filter(Boolean).join(" — "))+'</strong><div>'+esc(w.omschrijving||"")+'</div><div class="meta">'+(w.start_datum?dagLabel(w.start_datum):"")+(w.eind_datum?" t/m "+dagLabel(w.eind_datum):"")+'</div></div>';
     }).join("");
-    vh += agendaAfs.map(function(a){ return '<div class="regel afw">🚧 <strong>'+esc(a.titel)+'</strong><div class="meta">'+dagLabel(a.start_tijd)+' '+tijdLabel(a.start_tijd)+(a.locatie?" · "+esc(a.locatie):"")+'</div>'+(a.omschrijving?'<div>'+esc(a.omschrijving)+'</div>':"")+'</div>'; }).join("");
+    vh += agendaAfs.map(function(a){ return '<div class="regel afw">🚧 <strong>'+esc(a.titel)+'</strong><div class="meta">'+agendaTijd(a)+(a.locatie?" · "+esc(a.locatie):"")+'</div>'+(schoonOms(a.omschrijving)?'<div>'+esc(schoonOms(a.omschrijving))+'</div>':"")+'</div>'; }).join("");
     if(!weg.length && !agendaAfs.length && D.weg.ok) vh += '<div class="leeg">Geen afsluitingen gemeld.</div>';
     html += sectie("verkeer","Verkeer en afsluitingen",weg.length+agendaAfs.length,false,vh,true);
 
     html += sectie("agenda","Kazerne-agenda (komende dagen)",agendaRest.length,false, foutBlok(D.agenda)+(agendaRest.length ? agendaRest.map(function(a){
-      return '<div class="agenda-rij"><span class="t">'+dagLabel(a.start_tijd)+' '+tijdLabel(a.start_tijd)+(a.eind_tijd?"–"+tijdLabel(a.eind_tijd):"")+'</span><div><strong>'+esc(a.titel)+'</strong>'+(a.locatie?' · '+esc(a.locatie):"")+'</div>'+(a.omschrijving?'<div class="meta">'+esc(a.omschrijving)+'</div>':"")+'</div>';
+      return '<div class="agenda-rij"><span class="t">'+agendaTijd(a)+'</span><div><strong>'+esc(a.titel)+'</strong>'+(a.locatie?' · '+esc(a.locatie):"")+'</div>'+(schoonOms(a.omschrijving)?'<div class="meta">'+esc(schoonOms(a.omschrijving))+'</div>':"")+'</div>';
     }).join("") : '<div class="leeg">Niets in de agenda.</div>'), false);
 
     var open = {}; document.querySelectorAll("details.sectie").forEach(function(d){ open[d.id]=d.open; });
