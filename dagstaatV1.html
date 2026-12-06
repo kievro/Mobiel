@@ -958,7 +958,8 @@ async function loadAll(overslaanDag){
   try{
     const kw = await supa.from('kwal_items').select('specialisme,naam,volgorde').eq('actief', true).order('volgorde');
     if(!kw.error && Array.isArray(State.config.specialismen)){
-      (kw.data||[]).forEach(r=>{ const sp = r.specialisme || r.naam; if(sp && !State.config.specialismen.includes(sp)) State.config.specialismen.push(sp); });
+      State.kwalSpecialismen = new Set();
+      (kw.data||[]).forEach(r=>{ const sp = r.specialisme || r.naam; if(!sp) return; State.kwalSpecialismen.add(sp); if(!State.config.specialismen.includes(sp)) State.config.specialismen.push(sp); });
     }
   }catch(e){ /* kwalificatietabellen (nog) niet aanwezig: dan blijft de lijst zoals ze was */ }
   State.config.posten = ((postenResultaat && !postenResultaat.error) ? (postenResultaat.data||[]) : []).map(r=>({
@@ -6189,7 +6190,10 @@ function renderSettings(){
   }
   else if(State.settingsTab==='specialismen'){
     panel.innerHTML = `
-      <div class="tagpill-wrap">${cfg.specialismen.map(s=>`<span class="tagpill">${esc(s)}<button data-action="delSpec" data-val="${esc(s)}">✕</button></span>`).join('')}</div>
+      <div class="tagpill-wrap">${cfg.specialismen.map(s=>(State.kwalSpecialismen && State.kwalSpecialismen.has(s))
+        ? `<span class="tagpill" title="Wordt beheerd op de pagina Kwalificaties">${esc(s)} <span style="opacity:.6">🎓</span></span>`
+        : `<span class="tagpill">${esc(s)}<button data-action="delSpec" data-val="${esc(s)}">✕</button></span>`).join('')}</div>
+      <div class="hint">Specialismen met 🎓 horen bij de kwalificatielijst en pas je aan op de pagina <strong>Kwalificaties</strong> (toevoegen, hernoemen, verwijderen). Hier voeg je alleen specialismen toe die geen opleiding zijn.</div>
       <div class="hint">De specialismen die de voertuigindeling gebruikt (${[...new Set(Object.values(FUNCTIE_SPECIALISME_MAP))].map(esc).join(', ')}) staan er altijd in en zijn niet te verwijderen.</div>
       <div class="inline-add"><input type="text" id="newSpec" placeholder="Nieuw specialisme"><button class="btn small" id="addSpecBtn">Toevoegen</button></div>`;
     panel.querySelectorAll('[data-action="delSpec"]').forEach(btn=>{
