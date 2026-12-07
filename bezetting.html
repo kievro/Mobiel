@@ -465,6 +465,51 @@
   }
 
   // ---------- Excel inlezen en wegschrijven ----------
+  // Rapportbestand (blad "diensttijden"): één regel per persoon per diensthelft. Terugbrengen tot één code per persoon/dag/post,
+  // in dezelfde codes als het roostermatrix-bestand (Verlof -> V, Ziek -> Z, anders de dienstcode).
+  function leesDiensttijden(ws){
+    var rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
+    if(!rows.length) return {rijen:[], overgeslagen:0, fout:"blad is leeg"};
+    var kop = rows[0].map(function(x){ return String(x||'').trim().toLowerCase(); });
+    function kol(n){ return kop.indexOf(n.toLowerCase()); }
+    var iD = kol('Datum'), iP = kol('Rooster inzet'), iC = kol('Code'), iN = kol('Medewerker'), iNr = kol('Personeelsnummer'), iT = kol('Toestand');
+    if([iD,iP,iC,iN,iNr,iT].some(function(i){ return i<0; })) return {rijen:[], overgeslagen:0, fout:"kolommen Datum, Rooster inzet, Code, Medewerker, Personeelsnummer en Toestand niet gevonden"};
+    var groepen = {}, overgeslagen = 0;
+    for(var r=1; r<rows.length; r++){
+      var rij = rows[r], dRuw = String(rij[iD]||'').trim();
+      if(!dRuw) continue;
+      var m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(dRuw), datum = null;
+      if(m) datum = m[3]+'-'+pad(parseInt(m[2],10))+'-'+pad(parseInt(m[1],10));
+      else if(/^\d{4}-\d{2}-\d{2}/.test(dRuw)) datum = dRuw.slice(0,10);
+      var post = SHEET_NAAR_POST[String(rij[iP]||'').trim()];
+      var pn = String(rij[iNr]||'').split(';')[0].trim();
+      if(!datum || !post || !pn){ overgeslagen++; continue; }
+      var sleutel = post+'|'+datum+'|'+pn;
+      var g = groepen[sleutel] || (groepen[sleutel] = {post:post, datum:datum, pn:pn, naam:'', verlof:false, ziek:false, codes:[]});
+      g.naam = String(rij[iN]||'').replace(/\s*\(\d+\)\s*$/,'').trim() || g.naam;
+      var toestand = String(rij[iT]||'');
+      if(/verlof/i.test(toestand)) g.verlof = true;
+      else if(/ziek/i.test(toestand)) g.ziek = true;
+      var code = kernCode(rij[iC]);
+      if(code) g.codes.push(code);
+    }
+    var uit = [];
+    Object.keys(groepen).forEach(function(k){
+      var g = groepen[k], code = null;
+      if(g.verlof) code = 'V';
+      else if(g.ziek) code = 'Z';
+      else if(g.codes.length){
+        code = g.codes.slice().sort(function(a,b){
+          var ia = CODE_INFO[a], ib = CODE_INFO[b];
+          return (ib ? ib.dagdelen.length : -1) - (ia ? ia.dagdelen.length : -1);
+        })[0];
+      }
+      if(!code){ overgeslagen++; return; }
+      uit.push({post_id:g.post, datum:g.datum, persoonsnummer:g.pn, naam:g.naam, code:code});
+    });
+    return {rijen:uit, overgeslagen:overgeslagen};
+  }
+
   async function handleUpload(evt){
     var file = evt.target.files[0];
     if(!file) return;
@@ -495,7 +540,13 @@
         return jaren;
       }
 
-      wb.SheetNames.forEach(function(sheetNaam){
+      var rapport = null;
+      if(wb.Sheets['diensttijden']){
+        rapport = leesDiensttijden(wb.Sheets['diensttijden']);
+        rijenOmSchrijven = rapport.rijen;
+      }
+
+      if(!rapport) wb.SheetNames.forEach(function(sheetNaam){
         var postId = SHEET_NAAR_POST[sheetNaam.trim()];
         if(!postId) return; // onbekend tabblad, overslaan
         var rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetNaam], {header:1, raw:false});
@@ -555,7 +606,11 @@
         });
       });
 
-      if(!rijenOmSchrijven.length){ statusEl.textContent = "Geen bruikbare gegevens gevonden in dit bestand."; return; }
+      if(!rijenOmSchrijven.length){ statusEl.textContent = "Geen bruikbare gegevens gevonden in dit bestand."+(rapport&&rapport.fout?" ("+rapport.fout+")":""); return; }
+      if(rapport){
+        var _d = rijenOmSchrijven.map(function(r){return r.datum;}).sort();
+        if(!confirm("Rapportbestand (diensttijden): "+rijenOmSchrijven.length+" regels van "+_d[0]+" t/m "+_d[_d.length-1]+(rapport.overgeslagen?" ("+rapport.overgeslagen+" regels overgeslagen)":"")+".\n\nHet bestaande rooster in dit bereik wordt vervangen. Doorgaan?")){ statusEl.textContent = "Geannuleerd, niets gewijzigd."; evt.target.value = ""; return; }
+      }
 
       var alleDatums = rijenOmSchrijven.map(function(r){ return r.datum; });
       var minDatum = alleDatums.reduce(function(a,b){ return a<b?a:b; });
