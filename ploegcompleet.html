@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="./aanwezig.js"></script>
 <script src="./herlaad.js"></script>
+<script src="./begroeting.js"></script>
 <style>
   :root{
     --bg:#12161B;
@@ -1547,7 +1548,7 @@
     return '<div class="login-wrap">'
       + brandBlock()
       + '<div class="chevron-divider" style="margin:16px 0;"></div>'
-      + '<p style="font-size:16px;margin-bottom:4px;">Hoi <strong>'+escapeHtml(m.naam)+'</strong></p>'
+      + '<p style="font-size:16px;margin-bottom:4px;">'+escapeHtml(window.Begroeting ? Begroeting.tekst(m.naam) : 'Hoi '+m.naam)+'</p><p style="font-size:12px;color:var(--text-muted);margin:0 0 6px;">Inloggen als '+escapeHtml(m.naam)+'</p>'
       + '<p style="color:var(--text-muted);font-size:13px;margin-top:0;">Vul je pincode in</p>'
       + '<form onsubmit="return App.attemptLogin(event)">'
       + '<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" name="pin" autofocus placeholder="••••" style="text-align:center;letter-spacing:0.3em;font-size:20px;" />'
