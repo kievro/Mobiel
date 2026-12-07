@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="./aanwezig.js"></script>
 <script src="./herlaad.js"></script>
+<script src="./begroeting.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root{
@@ -378,6 +379,7 @@
   var GEKOZEN_DAGEN_VOORUIT = VOORUIT_DAGEN_ZICHTBAAR; // wordt bijgewerkt door de periode-kiezer
 
   function startApp(){
+    try{ var _p=loginState.personen.filter(function(x){return x.id===loginState.gekozenId;})[0]; if(window.Begroeting) Begroeting.toon(_p?_p.naam:""); }catch(e){}
     document.getElementById("toegangsScherm").classList.add("hidden");
     document.getElementById("app").classList.remove("hidden");
     document.getElementById("uploadKnop").addEventListener("click", function(){ document.getElementById("bestandInput").click(); });
