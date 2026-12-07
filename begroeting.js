@@ -106,6 +106,15 @@
         setTimeout(el.onclick, 9000);
       }catch(e){}
     },
+    // Zet de begroeting in het pincode-scherm (vervangt de losse "Hoi naam"), met de naam er klein onder.
+    pin: function(el, naam){
+      if(!el) return;
+      el.textContent = this.tekst(naam);
+      var n = document.createElement("div");
+      n.textContent = "Inloggen als " + naam;
+      n.style.cssText = "font-size:12px;font-weight:400;color:#8A96A3;margin-top:5px;";
+      el.appendChild(n);
+    },
     wis: function(){ try{ sessionStorage.removeItem(K_SESSIE); }catch(e){} }
   };
 })();
