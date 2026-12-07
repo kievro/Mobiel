@@ -93,6 +93,19 @@
       try{ localStorage.setItem(K_LAATST, String(Date.now())); }catch(e){}
       return t;
     },
+    // Zweeft kort bovenaan de pagina en verdwijnt vanzelf (voor pagina's zonder vaste plek).
+    toon: function(naam){
+      try{
+        var t = this.tekst(naam), el = document.createElement("div");
+        el.textContent = t;
+        el.setAttribute("role","status");
+        el.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,560px);background:#1B2129;color:#EDEFF1;border:1px solid #2E3843;border-left:4px solid #D7E100;border-radius:8px;padding:11px 18px;font:600 14px 'Open Sans',Arial,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4);opacity:0;transition:opacity .4s;cursor:pointer;";
+        el.onclick = function(){ el.style.opacity = "0"; setTimeout(function(){ el.remove(); }, 450); };
+        document.body.appendChild(el);
+        requestAnimationFrame(function(){ el.style.opacity = "1"; });
+        setTimeout(el.onclick, 9000);
+      }catch(e){}
+    },
     wis: function(){ try{ sessionStorage.removeItem(K_SESSIE); }catch(e){} }
   };
 })();
