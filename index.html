@@ -118,6 +118,8 @@
 
   <div id="mededelingenWrap"></div>
 
+  <div id="begroeting" style="font-size:14px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--lime);border-radius:8px;padding:10px 14px;margin-bottom:12px;display:none;"></div>
+
   <a class="tegel hidden" id="tegelDienststart" href="./dienststart-mobiel.html" style="margin-bottom:12px;border-color:var(--red);flex-direction:row;justify-content:center;gap:14px;padding:20px 14px;">
     <div class="tegel-icoon">🚨</div>
     <div><div class="tegel-naam" style="font-size:20px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen</div></div>
@@ -161,6 +163,7 @@
 <script src="./aanwezig.js"></script>
 <script src="./herlaad.js"></script>
 <script src="./kop.js"></script>
+<script src="./begroeting.js"></script>
 <script>
 (function(){
   var DAG_URL = "https://iyquepqubfqrhybriqif.supabase.co";
@@ -288,6 +291,8 @@
     }catch(e){ /* tegel blijft verborgen -- geen probleem */ }
   }
 
+  function toonBegroeting(naam){ try{ var el=document.getElementById("begroeting"); if(el && window.Begroeting){ el.textContent=Begroeting.tekst(naam); el.style.display="block"; } }catch(e){} }
+
   function startApp(){
     document.getElementById("toegangsScherm").classList.add("hidden");
     document.getElementById("app").classList.remove("hidden");
@@ -343,7 +348,7 @@
         if(sessieData && sessieData.session){
           DAG_KEY_HEADERS.Authorization = "Bearer " + sessieData.session.access_token;
           loginState.gekozenId = alreadyId;
-          document.getElementById("ingelogdAls").textContent = "Welkom, " + gekozenPersoon.naam;
+          document.getElementById("ingelogdAls").textContent = "Welkom, " + gekozenPersoon.naam; toonBegroeting(gekozenPersoon.naam);
           startApp();
           return;
         }
@@ -391,7 +396,7 @@
         } else {
           try{ localStorage.setItem(INGELOGD_KEY, loginState.gekozenId); }catch(e){}
           var p = loginState.personen.filter(function(x){ return x.id===loginState.gekozenId; })[0];
-          document.getElementById("ingelogdAls").textContent = p ? "Welkom, " + p.naam : "";
+          document.getElementById("ingelogdAls").textContent = p ? "Welkom, " + p.naam : ""; if(p) toonBegroeting(p.naam);
           startApp();
         }
       } else {
@@ -418,7 +423,7 @@
       if(error) throw error;
       try{ localStorage.setItem(INGELOGD_KEY, loginState.gekozenId); }catch(e){}
       var p = loginState.personen.filter(function(x){ return x.id===loginState.gekozenId; })[0];
-      document.getElementById("ingelogdAls").textContent = p ? "Welkom, " + p.naam : "";
+      document.getElementById("ingelogdAls").textContent = p ? "Welkom, " + p.naam : ""; if(p) toonBegroeting(p.naam);
       startApp();
     }catch(e){ foutEl.textContent = "Opslaan mislukt, probeer opnieuw."; }
     return false;
