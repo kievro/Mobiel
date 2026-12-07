@@ -280,7 +280,7 @@
     var persoon = loginState.personen.filter(function(p){ return p.id===id; })[0];
     if(!persoon) return;
     loginState.gekozenId = id;
-    document.getElementById("loginHoiTekst").textContent = "Hoi " + persoon.naam;
+    (window.Begroeting ? Begroeting.pin(document.getElementById("loginHoiTekst"), persoon.naam) : document.getElementById("loginHoiTekst").textContent = "Hoi " + persoon.naam);
     document.getElementById("loginNaamStap").classList.add("hidden");
     document.getElementById("loginPinStap").classList.remove("hidden");
     document.getElementById("pinInvoer").value = "";
@@ -379,7 +379,6 @@
   var GEKOZEN_DAGEN_VOORUIT = VOORUIT_DAGEN_ZICHTBAAR; // wordt bijgewerkt door de periode-kiezer
 
   function startApp(){
-    try{ var _p=loginState.personen.filter(function(x){return x.id===loginState.gekozenId;})[0]; if(window.Begroeting) Begroeting.toon(_p?_p.naam:""); }catch(e){}
     document.getElementById("toegangsScherm").classList.add("hidden");
     document.getElementById("app").classList.remove("hidden");
     document.getElementById("uploadKnop").addEventListener("click", function(){ document.getElementById("bestandInput").click(); });
