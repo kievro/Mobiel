@@ -7508,7 +7508,7 @@ function vraagInlog(){
     function toonPincodeInvoer(persoon, foutmelding){
       const inner = document.getElementById('loadScreenInner');
       inner.innerHTML = `
-        <div class="welkom-groet">Hoi ${esc(persoon.naam)}</div>
+        <div class="welkom-groet">${esc(window.Begroeting ? Begroeting.tekst(persoon.naam) : 'Hoi '+persoon.naam)}</div><div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px;">Inloggen als ${esc(persoon.naam)}</div>
         <div class="welkom-status">Vul je pincode in</div>
         <form class="welkom-naam-form" id="pinForm">
           <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="pinInput" placeholder="••••">
@@ -7664,7 +7664,6 @@ async function init(){
   document.getElementById('app').classList.remove('hidden');
   render();
   pasRolToe();
-  if(window.Begroeting) Begroeting.toon(persoon.naam);
   startAanwezigheid();
 
   // Periodiek, op de achtergrond, de niet-dag-gebonden gegevens verversen
