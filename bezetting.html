@@ -246,6 +246,8 @@
     'BV':{dagdelen:[],telt:false}, 'BDV':{dagdelen:[],telt:false}, '-':{dagdelen:[],telt:false}
   };
 
+  // Namen volgens C-Quential; de oude Dagstaat-namen blijven tijdelijk herkend (tot de database is bijgewerkt).
+  function heeftSpec(specialismen, nieuw, oud){ return specialismen.indexOf(nieuw) !== -1 || specialismen.indexOf(oud) !== -1; }
   function kernCode(ruw){ return String(ruw||'').split(' (')[0].trim(); }
   function werkelijkePost(ruw, sheetPostId){
     var m = /\(Post\s+([^)]+)\)/i.exec(String(ruw||''));
@@ -678,8 +680,6 @@
         if(heeftSpec(specialismen, 'Duikploegleider', 'DPL')){ if(pn) dplNummers[pn]=true; if(naamKey) dplNamen[naamKey]=true; }
         if(heeftSpec(specialismen, 'Ass. duikploegleider', 'Ass DPL')){ if(pn) assDplNummers[pn]=true; if(naamKey) assDplNamen[naamKey]=true; }
       });
-  // Namen volgens C-Quential; de oude Dagstaat-namen blijven tijdelijk herkend (tot de database is bijgewerkt).
-  function heeftSpec(specialismen, nieuw, oud){ return specialismen.indexOf(nieuw) !== -1 || specialismen.indexOf(oud) !== -1; }
 
       var POSTEN_MET_DPL_NORM = ['post2'];
       var dagen = [];
