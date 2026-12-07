@@ -3893,7 +3893,11 @@ function renderOverdracht(){
     el.innerHTML = '<div class="ovd-melding">Dit tabblad is voor bevelvoerders, ploegcommandanten en beheer.</div>';
     return;
   }
-  if(!State.overdrachtPost) State.overdrachtPost = State.currentPost;
+  // Overdracht volgt de post die in Planning gekozen is; blijft daarna vrij te wisselen met de keuzelijst hier.
+  if(!State.overdrachtPost || State._ovdVolgPost !== State.currentPost){
+    State._ovdVolgPost = State.currentPost;
+    if(State.overdrachtPost !== State.currentPost){ State.overdrachtPost = State.currentPost; State.overdrachtGeladen = false; }
+  }
   startOverdrachtRealtime();
   if(!el.dataset.gebonden){
     el.dataset.gebonden = '1';
