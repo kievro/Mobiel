@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functionele bezetting — v8 C-quential proef</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#11161c;--surface:#1a2129;--surface2:#222b35;--surface3:#2a3541;--border:#33404d;--text:#f0f3f5;--muted:#97a4b1;--red:#e44435;--redbg:#431b20;--green:#52b788;--greenbg:#173c31;--amber:#f0ad4e;--amberbg:#493719;--blue:#6bb7d6;--lime:#d7e100;--font-display:'Barlow Condensed',Arial,sans-serif;--font-body:'Open Sans',Arial,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body)}button,input,select{font:inherit}button{cursor:pointer}.hidden{display:none!important}.app{max-width:1600px;margin:0 auto;padding:24px 28px 60px}.header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:18px}.brand h1{font-family:var(--font-display);font-size:30px;line-height:1;text-transform:uppercase;letter-spacing:.035em;margin:0}.brand .sub{color:var(--muted);font-size:13px;margin-top:6px}.brandline{width:190px;height:5px;margin-top:11px;border-radius:5px;background:repeating-linear-gradient(45deg,var(--red) 0 10px,var(--lime) 10px 20px)}.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:9px 14px;border-radius:9px;font-weight:700}.btn.primary{background:var(--red);border-color:var(--red);color:white}.btn:hover{filter:brightness(1.08)}
+.upload{background:var(--surface);border:1px dashed #495867;border-radius:14px;padding:18px 20px;margin-bottom:18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}.upload.drag{border-color:var(--lime);background:#202a23}.upload .info{flex:1;min-width:280px}.upload .info b{font-family:var(--font-display);font-size:18px;text-transform:uppercase}.upload .info p{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.55}#fileInput{display:none}#uploadStatus{font-size:12.5px;color:var(--muted);width:100%}#uploadStatus.ok{color:#7bd9a6}#uploadStatus.err{color:#ff8f86}
+.filters{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:10px;background:var(--surface);border:1px solid var(--border);padding:14px;border-radius:14px;margin-bottom:16px}.field label{display:block;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}.field input,.field select{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:9px 10px;border-radius:8px}.toggle{display:flex;align-items:flex-end}.toggle label{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;width:100%;font-size:12px;color:var(--text)}.toggle input{accent-color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(180px,1fr));gap:12px;margin-bottom:16px}.kpi{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:15px 17px}.kpi .label{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}.kpi .value{font-family:var(--font-display);font-size:30px;font-weight:700;margin-top:3px}.kpi .hint{font-size:11px;color:var(--muted);margin-top:2px}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 13px;color:var(--muted);font-size:11.5px}.legend span{display:inline-flex;align-items:center;gap:6px}.dot{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid transparent}.dot.green{background:var(--greenbg);border-color:var(--green)}.dot.amber{background:var(--amberbg);border-color:var(--amber)}.dot.red{background:var(--redbg);border-color:var(--red)}.dot.grey{background:var(--surface2);border-color:var(--border)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:18px}.cardhead{padding:14px 17px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.cardhead h2{font-family:var(--font-display);font-size:20px;text-transform:uppercase;margin:0}.cardhead .small{font-size:11.5px;color:var(--muted)}.tablewrap{overflow:auto;max-height:68vh}.matrix{border-collapse:separate;border-spacing:0;min-width:100%;font-size:12px}.matrix th,.matrix td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:7px 8px;text-align:center;vertical-align:middle}.matrix thead th{position:sticky;top:0;z-index:3;background:#202832;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.matrix th:first-child,.matrix td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);text-align:left;min-width:205px}.matrix thead th:first-child{z-index:4;background:#202832}.rowname{font-weight:700}.rowname .norm{display:block;font-size:9.5px;color:var(--muted);font-weight:400;margin-top:2px}.dayhead{min-width:92px;cursor:pointer}.dayhead strong{display:block;color:var(--text);font-size:12px}.dayhead small{display:block;color:var(--muted);font-size:9px;margin-top:1px}.cell{min-width:92px;cursor:pointer;border:2px solid transparent!important;border-right:1px solid var(--border)!important;border-bottom:1px solid var(--border)!important}.cell:hover{outline:2px solid #738291;outline-offset:-2px}.cell.ok{background:var(--greenbg);color:#9de5bd}.cell.exact{background:var(--amberbg);color:#ffd187}.cell.bad{background:var(--redbg);color:#ff9a92;font-weight:700}.cell.none{background:#171d24;color:#677481}.cell.nodata{background:#151a20;color:#59636d}.two{display:flex;flex-direction:column;gap:3px}.line{display:flex;justify-content:center;gap:4px;align-items:center;white-space:nowrap}.badgeDD{font-size:8.5px;border:1px solid currentColor;border-radius:4px;padding:0 3px;opacity:.85}.num{font-weight:700;font-variant-numeric:tabular-nums}.empty{padding:45px 20px;text-align:center;color:var(--muted)}.notice{padding:10px 13px;border-radius:9px;background:#16222b;border:1px solid #284052;color:#a9c8d8;font-size:11.5px;margin-bottom:14px}
+.drawerback{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:20;display:flex;justify-content:flex-end}.drawer{height:100%;width:min(560px,94vw);background:#161d24;border-left:1px solid var(--border);padding:22px;overflow:auto;box-shadow:-15px 0 35px rgba(0,0,0,.28)}.drawerhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}.drawer h2{font-family:var(--font-display);text-transform:uppercase;margin:0;font-size:24px}.close{border:1px solid var(--border);background:var(--surface2);color:var(--text);width:36px;height:36px;border-radius:8px;font-size:20px}.detailsection{margin-top:18px}.detailsection h3{font-family:var(--font-display);font-size:17px;text-transform:uppercase;margin:0 0 8px}.person{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);padding:8px 2px;font-size:12.5px}.person .meta{color:var(--muted);font-size:10.5px;text-align:right}.warn{color:var(--amber)}
+.modalback{position:fixed;inset:0;background:rgba(0,0,0,.67);z-index:25;display:flex;align-items:center;justify-content:center;padding:24px}.modal{background:#161d24;border:1px solid var(--border);border-radius:14px;width:min(960px,96vw);max-height:88vh;overflow:auto;padding:20px}.modalhead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}.modal h2{font-family:var(--font-display);text-transform:uppercase;margin:0;font-size:24px}.normtable{border-collapse:collapse;width:100%;font-size:12px}.normtable th,.normtable td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:center}.normtable th:first-child,.normtable td:first-child{text-align:left}.normtable th{color:var(--muted);font-size:10px;text-transform:uppercase}.normtable input{width:72px;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px;text-align:center}.modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.footerNote{font-size:10.5px;color:var(--muted);line-height:1.55;margin-top:12px}
+@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(130px,1fr))}.kpis{grid-template-columns:repeat(2,minmax(150px,1fr))}.app{padding:18px 14px 40px}}@media(max-width:520px){.filters,.kpis{grid-template-columns:1fr}.brand h1{font-size:25px}}
+
+.verlofcard{margin-top:18px}.verloftable{border-collapse:separate;border-spacing:0;min-width:100%;font-size:12px}.verloftable th,.verloftable td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:7px 8px;text-align:center;vertical-align:middle}.verloftable thead th{position:sticky;top:0;z-index:3;background:#202832;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.verloftable th:first-child,.verloftable td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);text-align:left;min-width:225px}.verloftable thead th:first-child{z-index:4;background:#202832}.leavecell{min-width:92px;cursor:pointer;font-weight:700}.leavecell.used{background:var(--bluebg);color:#9bdcf4}.leavecell.free{background:var(--greenbg);color:#9de5bd}.leavecell.maybe{background:var(--amberbg);color:#ffd187}.leavecell.unknown{background:#171d24;color:#677481}.leavecell.vac{background:#252d36;color:#d8dee4}.leavecell:hover{outline:2px solid #738291;outline-offset:-2px}.leave-post{display:block;font-size:9px;color:var(--muted);font-weight:400;margin-top:2px}.leave-note{font-size:10.5px;color:var(--muted);line-height:1.5}.leave-summary{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.leave-pill{font-size:10.5px;padding:4px 8px;border:1px solid var(--border);border-radius:999px;background:var(--surface2);color:var(--muted)}
+
+/* Dagoverzicht */
+.dailyback{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:30;display:flex;align-items:center;justify-content:center;padding:18px}
+.dailymodal{background:#141b22;border:1px solid var(--border);border-radius:16px;width:min(1450px,98vw);max-height:94vh;overflow:auto;box-shadow:0 24px 80px rgba(0,0,0,.48)}
+.dailyheader{position:sticky;top:0;z-index:6;background:#141b22;border-bottom:1px solid var(--border);padding:17px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dailytitle h2{font-family:var(--font-display);font-size:27px;text-transform:uppercase;margin:0}.dailytitle .sub{font-size:12px;color:var(--muted);margin-top:3px}
+.dailynav{display:flex;gap:7px;align-items:center}.dailybody{padding:18px 20px 26px}
+.dailykpis{display:grid;grid-template-columns:repeat(6,minmax(135px,1fr));gap:10px;margin-bottom:16px}.dailykpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}.dailykpi .label{font-size:9.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}.dailykpi .value{font-family:var(--font-display);font-size:27px;font-weight:700;margin-top:2px}.dailykpi .hint{font-size:10px;color:var(--muted);margin-top:1px}
+.dailysection{background:var(--surface);border:1px solid var(--border);border-radius:13px;margin:0 0 14px;overflow:hidden}.dailysection-head{padding:11px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}.dailysection-head h3{font-family:var(--font-display);font-size:18px;text-transform:uppercase;margin:0}.dailysection-body{padding:12px 14px}
+.postcards{display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:12px}.postcard{background:#171f27;border:1px solid var(--border);border-radius:11px;overflow:hidden}.postcard-title{font-family:var(--font-display);font-size:18px;text-transform:uppercase;padding:10px 12px;background:#202832;border-bottom:1px solid var(--border)}.postcard-body{padding:10px 12px}.partblock{margin-bottom:11px}.partblock:last-child{margin-bottom:0}.parttitle{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px;margin-bottom:6px}.parttitle .big{font-family:var(--font-display);font-size:19px}.metricrow{display:grid;grid-template-columns:1fr auto;gap:8px;padding:4px 0;border-top:1px solid rgba(51,64,77,.62);font-size:11px}.metricrow:first-of-type{border-top:none}.metricrow .mval{font-weight:700;font-variant-numeric:tabular-nums}.m-ok{color:#9de5bd}.m-exact{color:#ffd187}.m-bad{color:#ff9188}.m-none{color:var(--muted)}
+.alertlist{display:grid;gap:7px}.alertitem{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:#1d252e;font-size:11.5px}.alertitem.bad{border-left:4px solid var(--red)}.alertitem.warn{border-left:4px solid var(--amber)}.alertitem.ok{border-left:4px solid var(--green)}
+.dailygrid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.summarygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.summarybox{background:#1c252e;border:1px solid var(--border);border-radius:9px;padding:9px 10px}.summarybox .slabel{font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase}.summarybox .svalue{font-size:16px;font-weight:700;margin-top:2px}.summarybox .ssub{font-size:9.5px;color:var(--muted);margin-top:2px}
+.detaillist{display:grid;gap:0}.detailrow{display:grid;grid-template-columns:minmax(170px,1.2fr) minmax(130px,.8fr) minmax(160px,1fr);gap:10px;padding:7px 2px;border-bottom:1px solid var(--border);font-size:11.5px}.detailrow:last-child{border-bottom:none}.detailrow .muted{color:var(--muted);font-size:10px}.dailyempty{color:var(--muted);font-size:11.5px;padding:7px 0}
+.leave-mini{display:grid;grid-template-columns:repeat(5,minmax(105px,1fr));gap:8px}.leave-mini-item{border:1px solid var(--border);border-radius:9px;padding:9px 10px;background:#1c252e}.leave-mini-item .name{font-size:9.5px;color:var(--muted);font-weight:700;text-transform:uppercase}.leave-mini-item .status{font-size:15px;font-weight:700;margin-top:2px}.leave-mini-item.used .status{color:#9bdcf4}.leave-mini-item.free .status{color:#9de5bd}.leave-mini-item.maybe .status{color:#ffd187}.leave-mini-item.unknown .status{color:#7e8995}
+.secondary-kpis{margin-top:-4px;margin-bottom:18px}.dailykpi.agvov{border-color:#465666}.dailykpi.status-extra{border-color:#2f6d59}.dailykpi.status-leave{border-color:#69592d}.dailykpi.status-sick{border-color:#743438}.counterline{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.35}.counterline b{color:var(--text)}.leave-type-pill{display:inline-block;font-size:9px;font-weight:700;border:1px solid var(--border);border-radius:999px;padding:2px 6px;margin-right:5px;background:var(--surface2)}
+@media(max-width:1100px){.dailykpis{grid-template-columns:repeat(3,1fr)}.postcards{grid-template-columns:1fr}.dailygrid2{grid-template-columns:1fr}.leave-mini{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:620px){.dailykpis{grid-template-columns:repeat(2,1fr)}.dailybody{padding:12px}.dailyheader{padding:12px}.leave-mini{grid-template-columns:repeat(2,1fr)}.detailrow{grid-template-columns:1fr}.detailrow>div:not(:first-child){padding-left:8px}}
+
+
+/* Jaaroverzicht */
+.yearbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.yearbar h2{font-family:var(--font-display);font-size:20px;text-transform:uppercase;margin:0}
+.yearbar .ysub{font-size:11px;color:var(--muted);margin-top:2px}
+.yearselect{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.yearselect select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px}
+.year-kpis{display:grid;grid-template-columns:repeat(3,minmax(210px,1fr));gap:10px;margin-bottom:18px}
+.year-kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-height:96px}
+.year-kpi .label{font-size:9.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.year-kpi .days{font-family:var(--font-display);font-size:27px;font-weight:700;margin-top:2px;line-height:1}
+.year-kpi .hours{font-size:12px;font-weight:700;margin-top:5px}
+.year-kpi .hint{font-size:9px;color:var(--muted);margin-top:3px;line-height:1.3}
+.year-kpi.sick{border-color:#743438}.year-kpi.leave{border-color:#69592d}.year-kpi.extra{border-color:#2f6d59}.year-kpi.agv{border-color:#465666}.year-kpi.ov{border-color:#5c476d}.year-kpi.inwerk{border-color:#36566e}
+@media(max-width:1300px){.year-kpis{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:900px){.year-kpis{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.year-kpis{grid-template-columns:1fr}}
+
+
+/* Regionale bezetting */
+.transfer-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:15px 17px;margin:0 0 18px}
+.region-summary{cursor:pointer;font-family:var(--font-display);font-size:20px;font-weight:700;text-transform:uppercase;list-style:revert}.region-hint{font-family:var(--font-body);font-size:11px;font-weight:400;text-transform:none;color:var(--muted)}.transfer-card h2{font-family:var(--font-display);font-size:20px;text-transform:uppercase;margin:0 0 5px}
+.transfer-row{padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;line-height:1.6}
+.transfer-row:last-child{border-bottom:0}.transfer-ok{color:#9de5bd}.transfer-warn{color:#ffd187}.transfer-bad{color:#ff9a92}.transfer-muted{color:var(--muted)}
+.transfer-tag{display:inline-block;padding:2px 7px;border:1px solid currentColor;border-radius:6px;margin-right:7px;font-size:10px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="brand"><h1>Functionele bezetting</h1><div class="sub">24-uursdienst — roosterexport + functies</div><div class="brandline"></div></div>
+    <div class="actions"><button class="btn" id="normBtn">⚙ Normen instellen</button><button class="btn" id="resetBtn">↺ Nieuwe export</button></div>
+  </div>
+<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="excelMode">Excel-export</button><button class="btn" id="cqMode">C-quential import</button></div>
+<section id="cqPanel" class="hidden">
+ <div class="card"><div class="cardhead"><h2>C-quential · lokale proefimport</h2><span class="small">Max. 56 dagen per export • meerdere posten en periodes combineren</span></div><div style="padding:16px;display:grid;gap:12px">
+ <div class="notice" style="margin:0">Importeer JSON uit de bookmarklet. De gegevens blijven in deze browser (werkgeheugen); deze proef schrijft niets naar Supabase. Bestaande Excel-gegevens blijven ongewijzigd.</div>
+ <div class="actions"><button class="btn primary" id="cqFileBtn">Kies JSON-bestand(en)</button><input id="cqFile" type="file" accept=".json,application/json" multiple hidden><button class="btn" id="cqClear">Wis C-quential-import</button></div>
+ <details><summary style="cursor:pointer">JSON plakken vanuit klembord</summary><textarea id="cqPaste" style="width:100%;min-height:90px;background:var(--surface2);color:var(--text);border:1px solid var(--border);padding:10px;margin:8px 0" placeholder="Plak hier de rooster-JSON"></textarea><button class="btn" id="cqPasteBtn">Controleer geplakte JSON</button></details>
+ <div id="cqStage" class="summarygrid"></div><div class="actions"><button class="btn primary" id="cqApply" disabled>Toepassen op voorvertoning</button></div><div id="cqStatus" style="font-size:12px" aria-live="polite">Nog geen C-quential-bestand ingelezen.</div></div></div>
+ <div id="cqResults" class="hidden"><div class="filters"><div class="field"><label>Vanaf datum</label><input id="cqStart" type="date"></div><div class="field"><label>Periode</label><select id="cqDays"><option value="21">21 dagen</option><option value="56" selected>56 dagen</option><option value="112">112 dagen</option><option value="9999">Alles</option></select></div><div class="field"><label>Post</label><select id="cqPost"><option value="Post Arnhem Noord">Arnhem Noord</option><option value="Post Arnhem Zuid">Arnhem Zuid</option><option value="Post Ede stad">Ede</option><option value="ALL">Alle 3 posten</option></select></div><div class="field"><label>Dagdeel</label><select id="cqPart"><option value="beide">Dag + nacht</option><option value="dag">Dag</option><option value="nacht">Nacht</option></select></div><div class="toggle"><label><input type="checkbox" id="cqExtra" checked> M24 / MD / MN meetellen</label></div></div><div class="kpis" id="cqKpis"></div><div class="notice" id="cqWarning"></div><div class="card"><div class="cardhead"><h2>Geplande bezetting</h2><span class="small">Klik op een cel voor details · — = onbekend · ⚠ = controle nodig</span></div><div class="tablewrap" id="cqMatrix"></div></div></div>
+</section>
+  <div id="uploadBox" class="upload">
+    <div class="info"><b>Roosterexport inlezen</b><p>Selecteer de Excel-export uit het roosterprogramma. Deze versie leest de tabbladen <b>diensttijden</b> en <b>Functies</b>. Het bestand wordt alleen lokaal in deze browser verwerkt en niet geüpload naar een server.</p></div>
+    <button class="btn primary" id="uploadBtn">📤 Kies Excel-bestand</button><input type="file" id="fileInput" accept=".xlsx,.xls"><div id="uploadStatus">Nog geen bestand ingelezen.</div>
+  </div>
+  <div id="dashboard" class="hidden">
+    <div class="filters">
+      <div class="field"><label>Vanaf datum</label><input type="date" id="startDate"></div>
+      <div class="field"><label>Periode</label><select id="daysSelect"><option value="7">7 dagen</option><option value="14">14 dagen</option><option value="21" selected>21 dagen</option><option value="31">31 dagen</option><option value="9999">Alles</option></select></div>
+      <div class="field"><label>Post</label><select id="postSelect"></select></div>
+      <div class="field"><label>Dagdeel</label><select id="daypartSelect"><option value="beide">Dag + nacht</option><option value="dag">Alleen dag</option><option value="nacht">Alleen nacht</option></select></div>
+      <div class="toggle"><label><input type="checkbox" id="includeInwerk" checked> Inwerk meetellen</label></div>
+      <div class="toggle"><label><input type="checkbox" id="includeExtra" checked> Extra dienst meetellen</label></div>
+    </div>
+
+    <div class="yearbar">
+      <div><h2>Jaaroverzicht</h2><div class="ysub">Dagen = unieke medewerker + datum • uren = optelsom van kolom Gewogen tijd</div></div>
+      <div class="yearselect"><label for="yearSelect">Jaar</label><select id="yearSelect"></select></div>
+    </div>
+    <div class="year-kpis" id="yearKpis"></div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="label">Laagste bezetting</div><div class="value" id="kpiMin">–</div><div class="hint" id="kpiMinHint">in geselecteerde periode</div></div>
+      <div class="kpi"><div class="label">Dagen met tekort</div><div class="value" id="kpiBadDays">–</div><div class="hint">op één of meer ingestelde normen</div></div>
+      <div class="kpi"><div class="label">Actieve normen</div><div class="value" id="kpiNorms">–</div><div class="hint">functies + totale bezetting</div></div>
+      <div class="kpi"><div class="label">Niet gekoppeld</div><div class="value" id="kpiUnmatched">–</div><div class="hint">personen zonder match in tabblad Functies</div></div>
+    </div>
+    <div class="notice">Aanwezig = Type <b>Paraat</b> en Toestand <b>Normaal</b>, plus optioneel <b>Inwerk</b> en <b>Extra dienst</b>. Verlof, ziekte en bijzonder verlof tellen niet mee. Medewerkers worden per datum/dagdeel maar één keer geteld.</div>
+    <div class="legend"><span><i class="dot green"></i> boven norm</span><span><i class="dot amber"></i> precies op norm / geen reserve</span><span><i class="dot red"></i> onder norm</span><span><i class="dot grey"></i> geen norm ingesteld</span></div>
+    <details id="regionalDetails" class="transfer-card hidden"><summary class="region-summary">Regionale bezetting <span class="region-hint">(optioneel bekijken)</span></summary><div id="regionalAdvice"></div></details><div class="card"><div class="cardhead"><div><h2>Bezettingsmonitor</h2><div class="small" id="tableSub"></div></div><div class="small">Klik op een cel voor namen • klik op een datum voor het complete dagoverzicht.</div></div><div class="tablewrap"><div id="matrixHost"></div></div></div>
+
+    <div class="card verlofcard">
+      <div class="cardhead">
+        <div><h2>Verlofplaatsen</h2><div class="small" id="leaveSub">VV-1, VV-2, kort verlof en herkenbare VV-3 uit kolom Opmerking</div></div>
+        <div class="small">Klik op een cel voor medewerker en oorspronkelijke opmerking.</div>
+      </div>
+      <div class="notice" style="margin:14px 14px 0"><b>Dit verlofoverzicht geldt voor Arnhem Noord, Arnhem Zuid en Ede samen.</b> VV-1 en VV-2: ontbreekt op die datum binnen alle drie de posten een herkenbare vermelding, dan wordt de plek als <b>vrij</b> weergegeven. VV-3 wordt alleen als uitgegeven getoond wanneer die expliciet ergens binnen de drie posten in de opmerking staat. Alleen als exact één dag ontbreekt tussen twee expliciete VV-3-dagen, markeert de monitor die tussendag als <b>mogelijk vrij / ontbrekend</b>. VAK 1 t/m VAK 6 zijn gewone vakantiedagen en worden over de drie posten samen geteld.</div>
+      <div class="tablewrap"><div id="leaveHost"></div></div>
+    </div>
+    <div class="footerNote">Standaard uit het aangeleverde voorbeeld: totaal minimaal 8 personen per post per dagdeel (24 over drie posten), minimaal 1 ploegbevelvoerder per post (3 totaal), en voor Arnhem Zuid minimaal 1 duikploegleider en 1 assistent-duikploegleider. Alle normen zijn via “Normen instellen” aanpasbaar en worden alleen in deze browser opgeslagen.</div>
+  </div>
+</div>
+<div id="drawerBack" class="drawerback hidden"><div class="drawer"><div class="drawerhead"><div><h2 id="drawerTitle">Detail</h2><div class="sub" id="drawerSub"></div></div><button class="close" id="drawerClose">×</button></div><div id="drawerBody"></div></div></div>
+
+<div id="dailyBack" class="dailyback hidden">
+  <div class="dailymodal">
+    <div class="dailyheader">
+      <div class="dailytitle"><h2 id="dailyTitle">Dagoverzicht</h2><div class="sub" id="dailySub"></div></div>
+      <div class="dailynav">
+        <button class="btn" id="dailyPrev">← vorige</button>
+        <button class="btn" id="dailyNext">volgende →</button>
+        <button class="close" id="dailyClose">×</button>
+      </div>
+    </div>
+    <div id="dailyBody" class="dailybody"></div>
+  </div>
+</div>
+
+<div id="normBack" class="modalback hidden"><div class="modal"><div class="modalhead"><div><h2>Normen instellen</h2><div class="sub">0 = geen norm / alleen informatief tonen</div></div><button class="close" id="normClose">×</button></div><div style="overflow:auto"><table class="normtable" id="normTable"></table></div><div class="modalactions"><button class="btn" id="normReset">Standaard herstellen</button><button class="btn primary" id="normSave">Opslaan</button></div></div></div>
+<script>
+(function(){"use strict";
+const POSTS=["Post Arnhem Noord","Post Arnhem Zuid","Post Ede stad"];
+const POST_SHORT={"ALL":"Alle 3 posten","Post Arnhem Noord":"Arnhem Noord","Post Arnhem Zuid":"Arnhem Zuid","Post Ede stad":"Ede"};
+const STORAGE_KEY="bezettingsmonitor-normen-v1";
+let state={fileName:"",functieNamen:[],functiesByPn:new Map(),functieNaamByPn:new Map(),roosterRows:[],overwerkRows:[],data:new Map(),datums:[],unmatched:new Set(),loaded:false,dailyDate:null};
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function normPn(v){return String(v??"").trim().replace(/\s+/g,"").replace(/;/g,"/");}
+function cleanName(v){return String(v??"").replace(/\s+/g," ").trim();}
+function parseDate(v){if(v instanceof Date&&!isNaN(v))return new Date(v.getFullYear(),v.getMonth(),v.getDate());if(typeof v==="number"){const o=XLSX.SSF.parse_date_code(v);if(o)return new Date(o.y,o.m-1,o.d)}const s=String(v??"").trim();let m=s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);const d=new Date(s);return isNaN(d)?null:new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function iso(d){const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}
+function dateLabel(k){const d=new Date(k+"T12:00:00");return{main:d.toLocaleDateString("nl-NL",{day:"numeric",month:"short"}),sub:d.toLocaleDateString("nl-NL",{weekday:"short"})}}
+function dayparts(code,werksoort){const c=String(code??"").trim().toUpperCase();if(c.endsWith("24"))return["dag","nacht"];if(c==="RDMW"||c==="MD"||c.endsWith("D"))return["dag"];if(c.endsWith("N"))return["nacht"];const w=String(werksoort??"").toLowerCase();if(w.includes("dag"))return["dag"];if(w.includes("nacht"))return["nacht"];if(w.includes("paraat"))return["dag","nacht"];return[]}
+function sheetByName(wb,name){const found=wb.SheetNames.find(n=>n.trim().toLowerCase()===name.toLowerCase());return found?wb.Sheets[found]:null}
+function getVal(row,names){for(const n of names)if(Object.prototype.hasOwnProperty.call(row,n))return row[n];return""}
+function includeStatus(status){const s=String(status??"").trim();if(s==="Normaal")return true;if(s==="Inwerk")return document.getElementById("includeInwerk").checked;if(s==="Extra dienst")return document.getElementById("includeExtra").checked;return false}
+function defaultNorms(functions){const n={};["__TOTAL__",...functions].forEach(fn=>n[fn]={"ALL":0,"Post Arnhem Noord":0,"Post Arnhem Zuid":0,"Post Ede stad":0});n["__TOTAL__"]={"ALL":24,"Post Arnhem Noord":8,"Post Arnhem Zuid":8,"Post Ede stad":8};if(n["Ploegbevelvoerder"])n["Ploegbevelvoerder"]={"ALL":3,"Post Arnhem Noord":1,"Post Arnhem Zuid":1,"Post Ede stad":1};if(n["Duikploegleider"])n["Duikploegleider"]={"ALL":1,"Post Arnhem Noord":0,"Post Arnhem Zuid":1,"Post Ede stad":0};if(n["Ass. duikploegleider"])n["Ass. duikploegleider"]={"ALL":1,"Post Arnhem Noord":0,"Post Arnhem Zuid":1,"Post Ede stad":0};return n}
+function loadNorms(){const defs=defaultNorms(state.functieNamen);try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");Object.keys(defs).forEach(fn=>{if(saved[fn])Object.keys(defs[fn]).forEach(p=>{if(Number.isFinite(Number(saved[fn][p])))defs[fn][p]=Math.max(0,Number(saved[fn][p]))})})}catch(e){}return defs}
+function saveNorms(n){localStorage.setItem(STORAGE_KEY,JSON.stringify(n))}
+async function readWorkbook(file){
+  const status=document.getElementById("uploadStatus");status.className="";status.textContent="Bezig met inlezen…";
+  const buf=await file.arrayBuffer();
+  const wb=XLSX.read(buf,{type:"array",cellDates:true});
+  const dienstSheet=sheetByName(wb,"diensttijden"),functieSheet=sheetByName(wb,"Functies"),overwerkSheet=sheetByName(wb,"overwerk");
+  if(!dienstSheet||!functieSheet)throw new Error("Ik verwacht de tabbladen 'diensttijden' en 'Functies'. Eén of beide zijn niet gevonden.");
+  const functieAoa=XLSX.utils.sheet_to_json(functieSheet,{header:1,defval:"",raw:false});
+  if(!functieAoa.length)throw new Error("Tabblad 'Functies' is leeg.");
+  const headers=functieAoa[0].map(x=>String(x??"").trim());
+  const firstCurrent=headers.findIndex(h=>h==="Algemeen");
+  if(firstCurrent<0)throw new Error("In tabblad 'Functies' is de kolom 'Algemeen' niet gevonden.");
+  const functieNamen=headers.slice(firstCurrent).filter(h=>h&&!h.toUpperCase().startsWith("-VERVALLEN"));
+  const functieRows=XLSX.utils.sheet_to_json(functieSheet,{defval:"",raw:false});
+  const functiesByPn=new Map(),functieNaamByPn=new Map();
+  functieRows.forEach(r=>{const pn=normPn(getVal(r,["Personeelsnr","Personeelsnummer"]));if(!pn)return;const set=new Set();functieNamen.forEach(fn=>{const val=r[fn];if(val!==""&&val!==null&&val!==undefined&&String(val).trim()!=="0")set.add(fn)});functiesByPn.set(pn,set);functieNaamByPn.set(pn,cleanName(getVal(r,["Werknemer","Medewerker"]))) });
+  const roosterRows=XLSX.utils.sheet_to_json(dienstSheet,{defval:"",raw:false});
+  const overwerkRows=overwerkSheet?XLSX.utils.sheet_to_json(overwerkSheet,{defval:"",raw:false}):[];
+  const required=["Datum","Rooster inzet","Type","Code","Medewerker","Personeelsnummer","Toestand","Werksoort"];
+  const first=roosterRows[0]||{};const missing=required.filter(h=>!(h in first));
+  if(missing.length)throw new Error("Tabblad 'diensttijden' mist kolom(men): "+missing.join(", "));
+  state.fileName=file.name;state.functieNamen=functieNamen;state.functiesByPn=functiesByPn;state.functieNaamByPn=functieNaamByPn;state.roosterRows=roosterRows;state.overwerkRows=overwerkRows;
+  rebuildData();
+  status.className="ok";
+  status.textContent=`✓ ${file.name} ingelezen — ${roosterRows.length.toLocaleString("nl-NL")} roosterregels, ${functieRows.length.toLocaleString("nl-NL")} functieregels, ${functieNamen.length} functies${overwerkRows.length?`, ${overwerkRows.length.toLocaleString("nl-NL")} overwerkregels`:""}. Klik op een datum voor het complete dagoverzicht.`;
+  state.loaded=true;document.getElementById("dashboard").classList.remove("hidden");initFilters();refreshYearSelect();render();
+}
+function rebuildData(){const data=new Map(),dates=new Set(),unmatched=new Set();function ensure(k,post,dd){if(!data.has(k))data.set(k,new Map());const dm=data.get(k);if(!dm.has(post))dm.set(post,{dag:new Map(),nacht:new Map()});return dm.get(post)[dd]}state.roosterRows.forEach(r=>{const post=String(r["Rooster inzet"]??"").trim();if(!POSTS.includes(post))return;if(String(r["Type"]??"").trim()!=="Paraat")return;if(!includeStatus(r["Toestand"]))return;const d=parseDate(r["Datum"]);if(!d)return;const k=iso(d),pn=normPn(r["Personeelsnummer"]);if(!pn)return;const parts=dayparts(r["Code"],r["Werksoort"]);if(!parts.length)return;const person={pn,naam:cleanName(r["Medewerker"])||state.functieNaamByPn.get(pn)||pn,code:String(r["Code"]??"").trim(),toestand:String(r["Toestand"]??"").trim(),post,functies:state.functiesByPn.get(pn)||new Set()};if(!state.functiesByPn.has(pn))unmatched.add(pn);parts.forEach(dd=>ensure(k,post,dd).set(pn,person));dates.add(k)});state.data=data;state.datums=[...dates].sort();state.unmatched=unmatched}
+function initFilters(){const postSel=document.getElementById("postSelect");postSel.innerHTML=`<option value="ALL">Alle 3 posten</option>`+POSTS.map(p=>`<option value="${esc(p)}">${esc(POST_SHORT[p])}</option>`).join("");if(state.datums.length){const today=iso(new Date()),first=state.datums.find(d=>d>=today)||state.datums[0];const el=document.getElementById("startDate");el.min=state.datums[0];el.max=state.datums[state.datums.length-1];el.value=first}}
+function selectedDates(){const all=state.datums;if(!all.length)return[];const start=document.getElementById("startDate").value||all[0],n=Number(document.getElementById("daysSelect").value)||21;let idx=all.findIndex(d=>d>=start);if(idx<0)idx=0;return all.slice(idx,n===9999?all.length:idx+n)}function selectedPost(){return document.getElementById("postSelect").value}function selectedDaypart(){return document.getElementById("daypartSelect").value}
+function peopleFor(date,postFilter,dd){const dm=state.data.get(date),out=new Map();if(!dm)return out;const posts=postFilter==="ALL"?POSTS:[postFilter];posts.forEach(p=>{const x=dm.get(p);if(!x)return;x[dd].forEach((person,pn)=>out.set(pn,person))});return out}
+function countFn(date,postFilter,dd,fn){const people=peopleFor(date,postFilter,dd);if(fn==="__TOTAL__")return{count:people.size,people:[...people.values()]};const arr=[...people.values()].filter(p=>p.functies.has(fn));return{count:arr.length,people:arr}}
+function normFor(fn,postFilter){return Number(loadNorms()[fn]?.[postFilter]??0)}function hasData(date,postFilter,dd){const dm=state.data.get(date);if(!dm)return false;const posts=postFilter==="ALL"?POSTS:[postFilter];return posts.some(p=>dm.get(p)?.[dd]?.size>0)}function cellClass(count,norm,hd){if(!hd)return"nodata";if(!norm)return"none";if(count<norm)return"bad";if(count===norm)return"exact";return"ok"}
+
+function normaliseerVerlofOpmerking(opmerking){
+  const raw=String(opmerking??"").trim();
+  if(!raw)return null;
+  const t=raw.toLowerCase().replace(/–|—/g,"-");
+  if(/\bkort\s*verlof\b|\bkortverlof\b/.test(t))return{soort:"KORT",raw};
+  if(/\bvv?\s*[-= ]?\s*1\b/i.test(t))return{soort:"VV1",raw};
+  if(/\bvv?\s*[-= ]?\s*2\b/i.test(t))return{soort:"VV2",raw};
+  if(/\bvv?\s*[-= ]?\s*3\b/i.test(t))return{soort:"VV3",raw};
+  const vak=t.match(/\bvak\s*[- ]?\s*([1-6])\b/i);
+  if(vak)return{soort:"VAK",nummer:Number(vak[1]),raw};
+  return null;
+}
+function bouwVerlofData(){
+  // Verlofplaatsen zijn één gezamenlijk potje voor Arnhem Noord, Arnhem Zuid en Ede.
+  // Daarom groeperen we uitsluitend per datum, niet per post.
+  const map=new Map();
+  function bucket(date){
+    if(!map.has(date))map.set(date,{VV1:new Map(),VV2:new Map(),VV3:new Map(),KORT:new Map(),VAK:new Map()});
+    return map.get(date);
+  }
+  state.roosterRows.forEach(r=>{
+    const post=String(r["Rooster inzet"]??"").trim();
+    if(!POSTS.includes(post))return;
+    const d=parseDate(r["Datum"]);if(!d)return;
+    const herken=normaliseerVerlofOpmerking(r["Opmerking"]);if(!herken)return;
+    const pn=normPn(r["Personeelsnummer"])||cleanName(r["Medewerker"]);
+    const key=pn+"|"+herken.soort;
+    const item={
+      pn,naam:cleanName(r["Medewerker"])||pn,post,datum:iso(d),
+      soort:herken.soort,vakNummer:herken.nummer||null,opmerking:herken.raw,
+      code:String(r["Code"]??"").trim(),toestand:String(r["Toestand"]??"").trim(),
+      werksoort:String(r["Werksoort"]??"").trim(),verlofsoort:String(r["Verlofsoort"]??"").trim()
+    };
+    const b=bucket(item.datum);
+    if(herken.soort==="VAK")b.VAK.set(pn+"|"+herken.nummer,item);
+    else b[herken.soort].set(key,item);
+  });
+  return map;
+}
+function datumPlus(date,delta){const d=new Date(date+"T12:00:00");d.setDate(d.getDate()+delta);return iso(d)}
+function vv3MogelijkOntbrekend(verlofMap,date){
+  const huidig=verlofMap.get(date);
+  if(huidig&&huidig.VV3.size)return false;
+  const prev=verlofMap.get(datumPlus(date,-1));
+  const next=verlofMap.get(datumPlus(date,1));
+  return !!(prev&&prev.VV3.size&&next&&next.VV3.size);
+}
+function leaveItems(verlofMap,date,soort){
+  const b=verlofMap.get(date);
+  return b?[...b[soort].values()]:[];
+}
+function renderVerlof(){
+  const host=document.getElementById("leaveHost");if(!host)return;
+  const dates=selectedDates(),verlofMap=bouwVerlofData();
+  document.getElementById("leaveSub").textContent=`Alle 3 posten samen • ${dates.length} dagen • op basis van kolom Opmerking`;
+  if(!dates.length){host.innerHTML='<div class="empty">Geen roosterdata in deze periode.</div>';return}
+  const head=dates.map(d=>{const l=dateLabel(d);return`<th class="dayhead"><strong>${esc(l.main)}</strong><small>${esc(l.sub)}</small></th>`}).join("");
+  const labels=[
+    {soort:"VV1",label:"VV-1"},{soort:"VV2",label:"VV-2"},{soort:"KORT",label:"Kort verlof"},{soort:"VV3",label:"VV-3"},{soort:"VAK",label:"Vakantie (VAK 1-6)"}
+  ];
+  const rows=labels.map(def=>{
+    const cells=dates.map(date=>renderLeaveCell(verlofMap,date,def.soort)).join("");
+    return `<tr><td><span class="rowname">${esc(def.label)}<span class="leave-post">alle 3 posten samen</span></span></td>${cells}</tr>`;
+  }).join("");
+  host.innerHTML=`<table class="verloftable"><thead><tr><th>Verlofplaats</th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  host.querySelectorAll(".leavecell[data-date]").forEach(el=>el.addEventListener("click",()=>openLeaveDetail(el.dataset.date,el.dataset.soort)));
+}
+function renderLeaveCell(verlofMap,date,soort){
+  const items=leaveItems(verlofMap,date,soort);
+  let cls="unknown",txt="—",title="";
+  if(soort==="VAK"){
+    cls=items.length?"vac":"unknown";txt=items.length?String(items.length):"0";title=items.length+" medewerker(s) met VAK 1-6 over alle drie posten";
+  }else if(items.length){
+    // Meer dan één gevonden vermelding voor dezelfde gezamenlijke verlofplek is zichtbaar als UIT 2, UIT 3, enz.
+    cls="used";txt=items.length>1?`UIT ${items.length}`:"UIT";title=items.map(x=>x.naam+" ("+POST_SHORT[x.post]+"): "+x.opmerking).join("\n");
+  }else if(soort==="VV1"||soort==="VV2"||soort==="KORT"){
+    cls="free";txt="VRIJ";title="Geen herkenbare vermelding gevonden binnen Arnhem Noord, Arnhem Zuid of Ede";
+  }else if(soort==="VV3"&&vv3MogelijkOntbrekend(verlofMap,date)){
+    cls="maybe";txt="? VRIJ";title="Mogelijk ontbrekende VV-3: op de dag ervoor en erna staat binnen de drie posten wel expliciet VV-3";
+  }else{
+    cls="unknown";txt="—";title="VV-3 niet expliciet gevonden; buiten een herkenbare tussendag wordt geen conclusie getrokken";
+  }
+  return`<td class="leavecell ${cls}" data-date="${date}" data-soort="${soort}" title="${esc(title)}">${txt}</td>`;
+}
+function openLeaveDetail(date,soort){
+  const verlofMap=bouwVerlofData(),items=leaveItems(verlofMap,date,soort);
+  const label={VV1:"VV-1",VV2:"VV-2",VV3:"VV-3",KORT:"Kort verlof",VAK:"Vakantie (VAK 1-6)"}[soort]||soort;
+  document.getElementById("drawerTitle").textContent=label;
+  document.getElementById("drawerSub").textContent=`${new Date(date+"T12:00:00").toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} • alle 3 posten samen`;
+  let html="";
+  if(items.length){
+    if(soort!=="VAK"&&items.length>1){
+      html+='<div class="notice" style="border-color:#E33629;color:#ffb0a9"><b>Let op:</b> deze gezamenlijke verlofplek is op deze datum meer dan één keer gevonden.</div>';
+    }
+    html+=items.sort((a,b)=>a.naam.localeCompare(b.naam,"nl")).map(x=>`<div class="person"><div><b>${esc(x.naam)}</b><div class="meta" style="text-align:left">${esc(POST_SHORT[x.post]||x.post)} • ${esc(x.code)} • ${esc(x.toestand)} • ${esc(x.werksoort)}</div></div><div class="meta">${esc(x.opmerking)}${x.vakNummer?`<br>VAK ${x.vakNummer}`:""}</div></div>`).join("");
+  }else if(soort==="VV3"&&vv3MogelijkOntbrekend(verlofMap,date)){
+    html='<div class="notice">Op deze dag is binnen de drie posten geen expliciete VV-3 gevonden, terwijl op de dag ervoor én de dag erna wel VV-3 staat. Daarom wordt deze dag alleen als <b>mogelijk vrij / ontbrekend</b> gemarkeerd. Dit is geen definitieve conclusie over de vakantieperiode.</div>';
+  }else if(soort==="VV3"){
+    html='<div class="notice">Binnen de drie posten is geen expliciete VV-3 gevonden. De monitor concludeert hier bewust niet dat de plek vrij is, omdat de geldende VV-3-periode niet uit deze export kan worden bepaald.</div>';
+  }else{
+    html='<div class="notice">Binnen Arnhem Noord, Arnhem Zuid en Ede samen is geen herkenbare vermelding gevonden in kolom Opmerking. Voor VV-1, VV-2 en kort verlof wordt dit als vrij weergegeven.</div>';
+  }
+  document.getElementById("drawerBody").innerHTML=html;document.getElementById("drawerBack").classList.remove("hidden");
+}
+
+
+function rowHours(r){
+  // C-quential export: gewogen uren staan in kolom "Gewogen tijd".
+  const raw=r["Gewogen tijd"] ?? r["Gewogen uren"];
+  if(raw===null||raw===undefined||raw==="")return 0;
+  if(typeof raw==="number"&&Number.isFinite(raw))return raw;
+  let t=String(raw).trim().replace(",",".");
+  let n=Number(t);
+  if(Number.isFinite(n))return n;
+  let m=t.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if(m)return Number(m[1])+Number(m[2])/60+Number(m[3]||0)/3600;
+  return 0;
+}
+function rowPersonKey(r){
+  const pn=normPn(r["Personeelsnummer"]);
+  return pn || cleanName(r["Medewerker"]).toLowerCase() || "onbekend";
+}
+function yearFromRow(r){const d=parseDate(r["Datum"]);return d?d.getFullYear():null}
+function availableYears(){
+  const set=new Set();
+  state.roosterRows.forEach(r=>{const y=yearFromRow(r);if(y)set.add(y)});
+  return [...set].sort((a,b)=>a-b);
+}
+function refreshYearSelect(){
+  const el=document.getElementById("yearSelect"); if(!el)return;
+  const years=availableYears();
+  const old=Number(el.value);
+  el.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join("");
+  if(years.includes(old))el.value=old;
+  else if(years.includes(new Date().getFullYear()))el.value=new Date().getFullYear();
+  else if(years.length)el.value=years[0];
+}
+function annualStats(year,predicate){
+  const dayKeys=new Set(); let hours=0,rows=0;
+  state.roosterRows.forEach(r=>{
+    const d=parseDate(r["Datum"]); if(!d||d.getFullYear()!==year||!predicate(r))return;
+    dayKeys.add(rowPersonKey(r)+"|"+iso(d));
+    hours+=rowHours(r); rows++;
+  });
+  return {days:dayKeys.size,hours,rows};
+}
+function isAgvRow(r){return !!parseAgvOv(r["Opmerking"]) && parseAgvOv(r["Opmerking"]).soort==="AGV"}
+function isOvRow(r){return !!parseAgvOv(r["Opmerking"]) && parseAgvOv(r["Opmerking"]).soort==="OV"}
+function isInwerkOther(r){
+  if(String(r["Toestand"]??"").trim()!=="Inwerk")return false;
+  const p=parseAgvOv(r["Opmerking"]); return !p;
+}
+function fmtHours(n){return Number(n||0).toLocaleString("nl-NL",{maximumFractionDigits:1})+" uur"}
+function renderYearOverview(){
+  const host=document.getElementById("yearKpis"),sel=document.getElementById("yearSelect");
+  if(!host||!sel)return;
+  const year=Number(sel.value); if(!year){host.innerHTML="";return;}
+  const defs=[
+    {label:"Ziek",cls:"sick",pred:r=>String(r["Toestand"]??"").trim()==="Ziek",hint:"kolom Toestand"},
+    {label:"Verlof",cls:"leave",pred:r=>String(r["Toestand"]??"").trim()==="Verlof",hint:"kolom Toestand"},
+    {label:"Bijzonder verlof",cls:"leave",pred:r=>String(r["Toestand"]??"").trim()==="Bijzonder verlof",hint:"kolom Toestand"},
+    {label:"Extra dienst",cls:"extra",pred:r=>String(r["Toestand"]??"").trim()==="Extra dienst",hint:"kolom Toestand"},
+    {label:"AGV",cls:"agv",pred:isAgvRow,hint:"herkend in Opmerking"},
+    {label:"OV",cls:"ov",pred:isOvRow,hint:"herkend in Opmerking"},
+    {label:"Inwerk overig",cls:"inwerk",pred:isInwerkOther,hint:"Inwerk zonder AGV/OV"},
+    {label:"BDV · Bedrijfsvoering",cls:"agv",pred:r=>String(r["Code"]??"").trim().toUpperCase()==="BDV",hint:"dienstcode BDV"},
+    {label:"Scholing",cls:"inwerk",pred:r=>String(r["Type"]??"").trim().toLowerCase()==="scholing" || String(r["Code"]??"").trim().toUpperCase()==="S",hint:"Type Scholing / code S"}
+  ];
+  host.innerHTML=defs.map(d=>{
+    const st=annualStats(year,d.pred);
+    return `<div class="year-kpi ${d.cls}"><div class="label">${esc(d.label)}</div><div class="days">${st.days.toLocaleString("nl-NL")} <span style="font-size:13px;font-family:var(--font-body);font-weight:600">dagen</span></div><div class="hours">${esc(fmtHours(st.hours))}</div><div class="hint">${esc(d.hint)}</div></div>`;
+  }).join("");
+}
+
+function render(){if(!state.loaded)return;rebuildData();renderYearOverview();const dates=selectedDates(),post=selectedPost(),part=selectedDaypart(),norms=loadNorms(),rows=["__TOTAL__",...state.functieNamen];let minTotal=Infinity,badDates=new Set(),activeNorms=0;rows.forEach(fn=>{if((norms[fn]?.[post]??0)>0)activeNorms++});dates.forEach(d=>["dag","nacht"].forEach(dd=>{if(part!=="beide"&&part!==dd)return;const total=countFn(d,post,dd,"__TOTAL__").count;if(hasData(d,post,dd))minTotal=Math.min(minTotal,total);rows.forEach(fn=>{const n=normFor(fn,post);if(!n)return;const x=countFn(d,post,dd,fn).count;if(hasData(d,post,dd)&&x<n)badDates.add(d)})}));document.getElementById("kpiMin").textContent=minTotal===Infinity?"–":minTotal;document.getElementById("kpiBadDays").textContent=badDates.size;document.getElementById("kpiNorms").textContent=activeNorms;document.getElementById("kpiUnmatched").textContent=state.unmatched.size;document.getElementById("kpiMinHint").textContent=POST_SHORT[post]+" • "+(part==="beide"?"dag en nacht":part);document.getElementById("tableSub").textContent=`${POST_SHORT[post]} • ${dates.length} dagen • ${part==="beide"?"dag + nacht":part}`;if(!dates.length){document.getElementById("matrixHost").innerHTML='<div class="empty">Geen roosterdata in deze periode.</div>';renderVerlof();return}const head=dates.map(d=>{const l=dateLabel(d);return`<th class="dayhead" data-date="${d}"><strong>${esc(l.main)}</strong><small>${esc(l.sub)}</small></th>`}).join("");const body=rows.map(fn=>{const label=fn==="__TOTAL__"?"Totaal medewerkers":fn,n=normFor(fn,post),cells=dates.map(d=>renderCell(d,post,part,fn,n)).join("");return`<tr><td><span class="rowname">${esc(label)}<span class="norm">${n?`norm ${n}`:"geen norm"}</span></span></td>${cells}</tr>`}).join("");document.getElementById("matrixHost").innerHTML=`<table class="matrix"><thead><tr><th>Functie</th>${head}</tr></thead><tbody>${body}</tbody></table>`;document.querySelectorAll(".cell[data-date]").forEach(el=>el.addEventListener("click",()=>openDetail(el.dataset.date,el.dataset.fn,post)));document.querySelectorAll(".dayhead").forEach(el=>el.addEventListener("click",()=>openDayDetail(el.dataset.date,post)));renderVerlof()}
+function renderCell(date,post,part,fn,norm){const one=dd=>{const hd=hasData(date,post,dd),x=countFn(date,post,dd,fn);return{dd,count:x.count,cls:cellClass(x.count,norm,hd),hd}};const info=(part==="beide"?["dag","nacht"]:[part]).map(one);const worst=info.some(x=>x.cls==="bad")?"bad":info.some(x=>x.cls==="exact")?"exact":info.some(x=>x.cls==="ok")?"ok":info.some(x=>x.cls==="none")?"none":"nodata";const inner=info.map(x=>!x.hd?`<div class="line"><span class="badgeDD">${x.dd==="dag"?"D":"N"}</span><span class="num">–</span></div>`:`<div class="line"><span class="badgeDD">${x.dd==="dag"?"D":"N"}</span><span class="num">${x.count}${norm?`/${norm}`:""}</span></div>`).join("");return`<td class="cell ${worst}" data-date="${date}" data-fn="${esc(fn)}"><div class="two">${inner}</div></td>`}
+function personRows(list,fn){if(!list.length)return'<div class="empty" style="padding:18px 0">Niemand.</div>';return list.sort((a,b)=>a.naam.localeCompare(b.naam,"nl")).map(p=>{const f=[...p.functies];const extra=fn==="__TOTAL__"?(f.length?esc(f.join(", ")):'<span class="warn">geen match in Functies</span>'):esc(p.code);return`<div class="person"><div><b>${esc(p.naam)}</b><div class="meta" style="text-align:left">${esc(p.post)} • ${esc(p.code)} • ${esc(p.toestand)}</div></div><div class="meta">${extra}</div></div>`}).join("")}
+function openDetail(date,fn,post){const label=fn==="__TOTAL__"?"Totaal medewerkers":fn;document.getElementById("drawerTitle").textContent=label;document.getElementById("drawerSub").textContent=`${new Date(date+"T12:00:00").toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} • ${POST_SHORT[post]}`;const norm=normFor(fn,post);let html="";["dag","nacht"].forEach(dd=>{const x=countFn(date,post,dd,fn);html+=`<div class="detailsection"><h3>${dd==="dag"?"Dag":"Nacht"} — ${x.count}${norm?` / norm ${norm}`:""}</h3>${personRows(x.people,fn)}</div>`});document.getElementById("drawerBody").innerHTML=html;document.getElementById("drawerBack").classList.remove("hidden")}
+function rawRowsForDate(date){
+  return state.roosterRows.filter(r=>{const d=parseDate(r["Datum"]);return d&&iso(d)===date});
+}
+function uniqueByPn(rows,pnField="Personeelsnummer"){
+  const m=new Map();rows.forEach(r=>{const pn=normPn(r[pnField]??r["Personeelsnr"]);if(pn&&!m.has(pn))m.set(pn,r)});return [...m.values()];
+}
+function statusPeople(date,status){
+  return uniqueByPn(rawRowsForDate(date).filter(r=>String(r["Toestand"]??"").trim()===status));
+}
+// AGV = aanvullend geboorteverlof, OV = ouderschapsverlof.
+// De notatie in Opmerking is niet altijd gelijk (AGV-3, AGV 3, ov-2, OV over van 2025).
+// Het eventuele getal wordt als teller/volgnummer uit de tekst gehaald. Regels zonder getal
+// tellen wel als AGV/OV-gebruik, maar niet mee in de nummersom.
+function parseAgvOv(opmerking){
+  const raw=String(opmerking??"").trim();
+  if(!raw)return null;
+  let m=raw.match(/\bAGV\b(?:\s*[-=]?\s*(\d+))?/i);
+  if(m)return{soort:"AGV",nummer:m[1]?Number(m[1]):null,raw};
+  m=raw.match(/\bOV\b(?:\s*[-=]?\s*(\d+))?/i);
+  if(m)return{soort:"OV",nummer:m[1]?Number(m[1]):null,raw};
+  return null;
+}
+function agvOvForDate(date,soort){
+  const m=new Map();
+  rawRowsForDate(date).forEach(r=>{
+    const hit=parseAgvOv(r["Opmerking"]);if(!hit||hit.soort!==soort)return;
+    const pn=normPn(r["Personeelsnummer"]);if(!pn)return;
+    const item={
+      pn,naam:cleanName(r["Medewerker"]),soort,nummer:hit.nummer,raw:hit.raw,
+      post:String(r["Rooster inzet"]??"").trim(),toestand:String(r["Toestand"]??"").trim(),code:String(r["Code"]??"").trim()
+    };
+    // Vaak staat dezelfde 24-uursdienst in twee dagdeelregels. Eén medewerker maar één keer tellen.
+    const bestaand=m.get(pn);
+    if(!bestaand || (item.nummer!==null && (bestaand.nummer===null || item.nummer>bestaand.nummer)))m.set(pn,item);
+  });
+  return [...m.values()].sort((a,b)=>a.naam.localeCompare(b.naam,"nl"));
+}
+function agvOvStats(date,soort){
+  const items=agvOvForDate(date,soort);
+  const nums=items.map(x=>x.nummer).filter(n=>Number.isFinite(n));
+  const som=nums.reduce((a,b)=>a+b,0);
+  return{items,personen:items.length,nummers:nums,som,zonderNummer:items.length-nums.length};
+}
+function agvOvCumulatief(date,soort){
+  const tot=new Map();
+  state.roosterRows.forEach(r=>{
+    const d=parseDate(r["Datum"]);if(!d||iso(d)>date)return;
+    const hit=parseAgvOv(r["Opmerking"]);if(!hit||hit.soort!==soort||!Number.isFinite(hit.nummer))return;
+    const pn=normPn(r["Personeelsnummer"]);if(!pn)return;
+    const prev=tot.get(pn);
+    if(!prev || hit.nummer>prev.nummer)tot.set(pn,{pn,naam:cleanName(r["Medewerker"]),nummer:hit.nummer});
+  });
+  const items=[...tot.values()].sort((a,b)=>a.naam.localeCompare(b.naam,"nl"));
+  return{items,som:items.reduce((a,b)=>a+b.nummer,0)};
+}
+function formatNumSom(stats){
+  if(!stats.nummers.length)return stats.personen?"geen nummer herkend":"geen gebruik";
+  const txt=stats.nummers.join(" + ");
+  return stats.nummers.length>1?`${txt} = ${stats.som}`:`nummer ${stats.nummers[0]}`;
+}
+function movementRows(date){
+  const m=new Map();
+  rawRowsForDate(date).forEach(r=>{
+    if(String(r["Type"]??"").trim()!=="Paraat"||!includeStatus(r["Toestand"]))return;
+    const home=String(r["Rooster medewerker"]??"").trim(),to=String(r["Rooster inzet"]??"").trim();
+    if(!home||!to||home===to)return;
+    const pn=normPn(r["Personeelsnummer"]);if(!pn)return;
+    const key=pn+"|"+home+"|"+to;
+    if(!m.has(key))m.set(key,{naam:cleanName(r["Medewerker"]),pn,home,to,code:String(r["Code"]??"").trim(),toestand:String(r["Toestand"]??"").trim()});
+  });
+  return [...m.values()].sort((a,b)=>a.naam.localeCompare(b.naam,"nl"));
+}
+function overwerkForDate(date){
+  const rows=state.overwerkRows.filter(r=>{const d=parseDate(r["Datum"]);return d&&iso(d)===date});
+  let uren=0;rows.forEach(r=>{const n=Number(String(r["Uren"]??0).replace(",","."));if(Number.isFinite(n))uren+=n});
+  const persons=new Set(rows.map(r=>normPn(r["Personeelsnr"])).filter(Boolean));
+  return {rows,uren,personen:persons.size};
+}
+function dailyAlerts(date){
+  const norms=loadNorms(),arr=[];
+  POSTS.forEach(post=>["dag","nacht"].forEach(dd=>{
+    const fns=["__TOTAL__",...state.functieNamen].filter(fn=>Number(norms[fn]?.[post]??0)>0);
+    fns.forEach(fn=>{
+      if(!hasData(date,post,dd))return;
+      const n=Number(norms[fn][post]),x=countFn(date,post,dd,fn).count,label=fn==="__TOTAL__"?"Totaal medewerkers":fn;
+      if(x<n)arr.push({kind:"bad",post,dd,label,count:x,norm:n,text:`${POST_SHORT[post]} ${dd}: ${label} ${x}/${n} — tekort ${n-x}`});
+      else if(x===n)arr.push({kind:"warn",post,dd,label,count:x,norm:n,text:`${POST_SHORT[post]} ${dd}: ${label} precies op norm (${x}/${n})`});
+    });
+  }));
+  return arr;
+}
+function metricStatus(count,norm){if(!norm)return"m-none";if(count<norm)return"m-bad";if(count===norm)return"m-exact";return"m-ok"}
+function renderPostCard(date,post){
+  const norms=loadNorms();
+  let body="";
+  ["dag","nacht"].forEach(dd=>{
+    const total=countFn(date,post,dd,"__TOTAL__").count,totalNorm=Number(norms["__TOTAL__"]?.[post]??0),hd=hasData(date,post,dd);
+    const active=[...state.functieNamen].filter(fn=>Number(norms[fn]?.[post]??0)>0);
+    body+=`<div class="partblock"><div class="parttitle"><span>${dd==="dag"?"Dag":"Nacht"}</span><span class="big ${hd?metricStatus(total,totalNorm):"m-none"}">${hd?`${total}${totalNorm?`/${totalNorm}`:""}`:"–"}</span></div>`;
+    if(active.length){body+=active.map(fn=>{const x=countFn(date,post,dd,fn).count,n=Number(norms[fn][post]);return`<div class="metricrow"><span>${esc(fn)}</span><span class="mval ${hd?metricStatus(x,n):"m-none"}">${hd?`${x}/${n}`:"–"}</span></div>`}).join("")}
+    else body+='<div class="dailyempty">Geen functienormen ingesteld voor deze post.</div>';
+    body+='</div>';
+  });
+  return`<div class="postcard"><div class="postcard-title">${esc(POST_SHORT[post])}</div><div class="postcard-body">${body}</div></div>`;
+}
+function leaveMiniHtml(date){
+  const map=bouwVerlofData();
+  const defs=[{s:"VV1",l:"VV-1"},{s:"VV2",l:"VV-2"},{s:"KORT",l:"Kort verlof"},{s:"VV3",l:"VV-3"},{s:"VAK",l:"Vakantie"}];
+  return defs.map(d=>{
+    const items=leaveItems(map,date,d.s);let cls="unknown",status="—",sub="";
+    if(d.s==="VAK"){cls="used";status=items.length?`${items.length} pers.`:"0";sub="VAK 1 t/m 6"}
+    else if(items.length){cls="used";status=items.length>1?`UIT ${items.length}`:"UIT";sub=items.map(x=>x.naam).join(", ")}
+    else if(d.s==="VV3"&&vv3MogelijkOntbrekend(map,date)){cls="maybe";status="? VRIJ";sub="tussen twee VV-3-dagen"}
+    else if(d.s==="VV3"){cls="unknown";status="—";sub="periode onbekend"}
+    else{cls="free";status="VRIJ";sub="niet gevonden"}
+    return`<div class="leave-mini-item ${cls}"><div class="name">${esc(d.l)}</div><div class="status">${esc(status)}</div><div class="ssub">${esc(sub)}</div></div>`;
+  }).join("");
+}
+function renderStatusSummary(date){
+  const defs=["Verlof","Bijzonder verlof","Ziek","Inwerk","Extra dienst"];
+  return defs.map(st=>{const p=statusPeople(date,st);return`<div class="summarybox"><div class="slabel">${esc(st)}</div><div class="svalue">${p.length}</div><div class="ssub">unieke medewerkers</div></div>`}).join("");
+}
+function renderMovements(date){
+  const rows=movementRows(date);if(!rows.length)return'<div class="dailyempty">Geen verschuivingen tussen de drie posten gevonden.</div>';
+  return'<div class="detaillist">'+rows.map(x=>`<div class="detailrow"><div><b>${esc(x.naam)}</b><div class="muted">${esc(x.code)} • ${esc(x.toestand)}</div></div><div>${esc(POST_SHORT[x.home]||x.home)} →</div><div><b>${esc(POST_SHORT[x.to]||x.to)}</b></div></div>`).join("")+'</div>';
+}
+function renderOverwerk(date){
+  const ow=overwerkForDate(date);if(!ow.rows.length)return'<div class="dailyempty">Geen overwerkregels op deze datum in het tabblad overwerk.</div>';
+  return'<div class="detaillist">'+ow.rows.map(r=>`<div class="detailrow"><div><b>${esc(cleanName(r["Medewerker"]))}</b><div class="muted">${esc(r["Status"])} • ${esc(r["Soort overwerk"])}</div></div><div>${esc(r["Begintijd"])}–${esc(r["Eindtijd"])} • <b>${esc(r["Uren"])} u</b></div><div>${esc(r["Reden"]||r["Dienstcode"]||"")}</div></div>`).join("")+'</div>';
+}
+function renderAgvOv(date){
+  const soorten=["AGV","OV"];
+  let html="";
+  soorten.forEach(soort=>{
+    const st=agvOvStats(date,soort),cum=agvOvCumulatief(date,soort);
+    const betekenis=soort==="AGV"?"Aanvullend geboorteverlof":"Ouderschapsverlof";
+    html+=`<div class="detailsection"><h3>${soort} — ${esc(betekenis)}</h3>`;
+    html+=`<div class="leave-summary"><span class="leave-pill"><b>${st.personen}</b> medewerker${st.personen===1?"":"s"} vandaag</span><span class="leave-pill">nummersom vandaag: <b>${st.som}</b></span><span class="leave-pill">cumulatieve teller t/m datum: <b>${cum.som}</b></span></div>`;
+    if(!st.items.length){html+='<div class="dailyempty">Geen herkenbare '+soort+'-vermelding op deze datum.</div>'}
+    else html+='<div class="detaillist" style="margin-top:8px">'+st.items.map(x=>`<div class="detailrow"><div><b>${esc(x.naam)}</b><div class="muted">${esc(POST_SHORT[x.post]||x.post)} • ${esc(x.code)} • ${esc(x.toestand)}</div></div><div><span class="leave-type-pill">${soort}${Number.isFinite(x.nummer)?`-${x.nummer}`:""}</span></div><div>${esc(x.raw)}</div></div>`).join("")+'</div>';
+    if(st.zonderNummer)html+=`<div class="counterline">${st.zonderNummer} vermelding${st.zonderNummer===1?"":"en"} zonder herkenbaar nummer: wel als ${soort} geteld, niet in de nummersom.</div>`;
+    html+='</div>';
+  });
+  return html;
+}
+function renderOtherNotes(date){
+  const seen=new Set(),items=[];
+  rawRowsForDate(date).forEach(r=>{
+    const note=String(r["Opmerking"]??"").trim(),project=String(r["Project"]??"").trim(),act=String(r["Activiteit"]??"").trim();
+    if(!note&&!project&&!act)return;
+    if(note&&normaliseerVerlofOpmerking(note)&&!project&&!act)return;
+    if(note&&parseAgvOv(note)&&!project&&!act)return;
+    const pn=normPn(r["Personeelsnummer"]),key=[pn,note,project,act].join("|");if(seen.has(key))return;seen.add(key);
+    items.push({naam:cleanName(r["Medewerker"]),post:String(r["Rooster inzet"]??""),code:String(r["Code"]??""),note,project,act});
+  });
+  if(!items.length)return'<div class="dailyempty">Geen overige opmerkingen, projecten of activiteiten gevonden.</div>';
+  return'<div class="detaillist">'+items.slice(0,80).map(x=>`<div class="detailrow"><div><b>${esc(x.naam)}</b><div class="muted">${esc(POST_SHORT[x.post]||x.post)} • ${esc(x.code)}</div></div><div>${esc(x.project||x.act||"Opmerking")}</div><div>${esc(x.note||x.act||"")}</div></div>`).join("")+'</div>'+(items.length>80?`<div class="dailyempty">Nog ${items.length-80} regels niet getoond.</div>`:"");
+}
+function openDayDetail(date){
+  state.dailyDate=date;
+  const d=new Date(date+"T12:00:00"),allDag=countFn(date,"ALL","dag","__TOTAL__").count,allNacht=countFn(date,"ALL","nacht","__TOTAL__").count;
+  const totalNorm=normFor("__TOTAL__","ALL"),alerts=dailyAlerts(date),bad=alerts.filter(x=>x.kind==="bad").length,warn=alerts.filter(x=>x.kind==="warn").length;
+  const mov=movementRows(date),ow=overwerkForDate(date),leaveMap=bouwVerlofData(),vac=leaveItems(leaveMap,date,"VAK").length;
+  document.getElementById("dailyTitle").textContent="Dagoverzicht 24-uursdienst";
+  document.getElementById("dailySub").textContent=d.toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  document.getElementById("dailyPrev").disabled=state.datums.indexOf(date)<=0;
+  document.getElementById("dailyNext").disabled=state.datums.indexOf(date)<0||state.datums.indexOf(date)>=state.datums.length-1;
+  const kpis=`<div class="dailykpis">
+    <div class="dailykpi"><div class="label">Dagbezetting</div><div class="value ${metricStatus(allDag,totalNorm)}">${allDag}${totalNorm?`/${totalNorm}`:""}</div><div class="hint">alle 3 posten</div></div>
+    <div class="dailykpi"><div class="label">Nachtbezetting</div><div class="value ${metricStatus(allNacht,totalNorm)}">${allNacht}${totalNorm?`/${totalNorm}`:""}</div><div class="hint">alle 3 posten</div></div>
+    <div class="dailykpi"><div class="label">Tekorten</div><div class="value ${bad?"m-bad":"m-ok"}">${bad}</div><div class="hint">onder ingestelde norm</div></div>
+    <div class="dailykpi"><div class="label">Op de norm</div><div class="value ${warn?"m-exact":"m-ok"}">${warn}</div><div class="hint">geen reserve volgens norm</div></div>
+    <div class="dailykpi"><div class="label">Verschuivingen</div><div class="value">${mov.length}</div><div class="hint">andere post dan eigen rooster</div></div>
+    <div class="dailykpi"><div class="label">Overwerk</div><div class="value">${ow.uren.toLocaleString("nl-NL",{maximumFractionDigits:2})} u</div><div class="hint">${ow.personen} medewerker${ow.personen===1?"":"s"}</div></div>
+  </div>`;
+  const agv=agvOvStats(date,"AGV"),ov=agvOvStats(date,"OV");
+  const extra=statusPeople(date,"Extra dienst"),verlof=statusPeople(date,"Verlof"),bijzonder=statusPeople(date,"Bijzonder verlof"),ziek=statusPeople(date,"Ziek");
+  const mutatieKpis=`<div class="dailykpis secondary-kpis">
+    <div class="dailykpi agvov"><div class="label">AGV</div><div class="value">${agv.personen}</div><div class="hint">${esc(formatNumSom(agv))}</div></div>
+    <div class="dailykpi agvov"><div class="label">OV</div><div class="value">${ov.personen}</div><div class="hint">${esc(formatNumSom(ov))}</div></div>
+    <div class="dailykpi status-extra"><div class="label">Extra dienst</div><div class="value">${extra.length}</div><div class="hint">unieke medewerkers • kolom Q</div></div>
+    <div class="dailykpi status-leave"><div class="label">Verlof</div><div class="value">${verlof.length}</div><div class="hint">unieke medewerkers • kolom Q</div></div>
+    <div class="dailykpi status-leave"><div class="label">Bijzonder verlof</div><div class="value">${bijzonder.length}</div><div class="hint">unieke medewerkers • kolom Q</div></div>
+    <div class="dailykpi status-sick"><div class="label">Ziek</div><div class="value">${ziek.length}</div><div class="hint">unieke medewerkers • kolom Q</div></div>
+  </div>`;
+  const alertsHtml=alerts.length?'<div class="alertlist">'+alerts.map(a=>`<div class="alertitem ${a.kind}"><span>${a.kind==="bad"?"✕":"⚠"}</span><div>${esc(a.text)}</div></div>`).join("")+'</div>':'<div class="alertitem ok"><span>✓</span><div>Geen tekorten of functies exact op de ingestelde norm gevonden.</div></div>';
+  const html=kpis+mutatieKpis+
+    `<div class="dailysection"><div class="dailysection-head"><h3>Drie posten</h3><span class="small">dag en nacht • ingestelde normen</span></div><div class="dailysection-body"><div class="postcards">${POSTS.map(p=>renderPostCard(date,p)).join("")}</div></div></div>`+
+    `<div class="dailysection"><div class="dailysection-head"><h3>Aandachtspunten</h3><span class="small">tekort + precies op norm</span></div><div class="dailysection-body">${alertsHtml}</div></div>`+
+    `<div class="dailygrid2"><div class="dailysection"><div class="dailysection-head"><h3>Verlofplaatsen</h3><span class="small">gezamenlijk voor 3 posten</span></div><div class="dailysection-body"><div class="leave-mini">${leaveMiniHtml(date)}</div></div></div>`+
+    `<div class="dailysection"><div class="dailysection-head"><h3>Toestanden</h3><span class="small">uit de roosterexport</span></div><div class="dailysection-body"><div class="summarygrid">${renderStatusSummary(date)}</div></div></div></div>`+
+    `<div class="dailygrid2"><div class="dailysection"><div class="dailysection-head"><h3>Verschuivingen tussen posten</h3><span class="small">rooster medewerker → rooster inzet</span></div><div class="dailysection-body">${renderMovements(date)}</div></div>`+
+    `<div class="dailysection"><div class="dailysection-head"><h3>Overwerk</h3><span class="small">${ow.rows.length} regel${ow.rows.length===1?"":"s"}</span></div><div class="dailysection-body">${renderOverwerk(date)}</div></div></div>`+
+    `<div class="dailysection"><div class="dailysection-head"><h3>AGV &amp; ouderschapsverlof</h3><span class="small">uit kolom Opmerking • nummer achter AGV/OV wordt apart opgeteld</span></div><div class="dailysection-body">${renderAgvOv(date)}</div></div>`+
+    `<div class="dailysection"><div class="dailysection-head"><h3>Overige opmerkingen / activiteiten</h3><span class="small">project, activiteit of overige opmerking</span></div><div class="dailysection-body">${renderOtherNotes(date)}</div></div>`;
+  document.getElementById("dailyBody").innerHTML=html;
+  document.getElementById("dailyBack").classList.remove("hidden");
+}
+function stepDaily(delta){const i=state.datums.indexOf(state.dailyDate);const ni=i+delta;if(ni>=0&&ni<state.datums.length)openDayDetail(state.datums[ni])}
+function openNorms(){const norms=loadNorms(),rows=["__TOTAL__",...state.functieNamen],cols=["ALL",...POSTS];const head=`<tr><th>Functie</th>${cols.map(c=>`<th>${esc(POST_SHORT[c])}</th>`).join("")}</tr>`;const body=rows.map(fn=>{const label=fn==="__TOTAL__"?"Totaal medewerkers":fn;return`<tr><td>${esc(label)}</td>${cols.map(c=>`<td><input type="number" min="0" step="1" data-norm-fn="${esc(fn)}" data-norm-post="${esc(c)}" value="${Number(norms[fn]?.[c]??0)}"></td>`).join("")}</tr>`}).join("");document.getElementById("normTable").innerHTML=head+body;document.getElementById("normBack").classList.remove("hidden")}
+function saveNormInputs(){const n=defaultNorms(state.functieNamen);document.querySelectorAll("[data-norm-fn]").forEach(inp=>{const fn=inp.dataset.normFn,p=inp.dataset.normPost;if(!n[fn])n[fn]={};n[fn][p]=Math.max(0,Number(inp.value)||0)});saveNorms(n);document.getElementById("normBack").classList.add("hidden");render()}
+
+// Regionale telling zonder automatische verschuifvoorstellen.
+function regionPlan(date,dd){
+ const norms=loadNorms();
+ const regional=peopleFor(date,"ALL",dd);
+ const total=regional.size,minRegion=Number(norms.__TOTAL__?.ALL||0);
+ const issues=[];
+ if(minRegion && total<minRegion)issues.push(`Regionaal ${total}/${minRegion} personen: ${minRegion-total} tekort`);
+ const fns=state.functieNamen.filter(fn=>Number(norms[fn]?.ALL||0)>0 || POSTS.some(p=>Number(norms[fn]?.[p]||0)>0));
+ for(const fn of fns){
+  const needed=Math.max(Number(norms[fn]?.ALL||0),POSTS.reduce((n,p)=>n+Number(norms[fn]?.[p]||0),0));
+  const have=[...regional.values()].filter(person=>person.functies.has(fn)).length;
+  if(have<needed)issues.push(`${fn}: regionaal ${have}/${needed}`);
+ }
+ const local=[];
+ for(const post of POSTS){
+  const members=peopleFor(date,post,dd),n=Number(norms.__TOTAL__?.[post]||0);
+  if(n && members.size<n)local.push(`${POST_SHORT[post]} ${members.size}/${n} personen`);
+  for(const fn of fns){
+   const needed=Number(norms[fn]?.[post]||0);
+   if(!needed)continue;
+   const have=[...members.values()].filter(person=>person.functies.has(fn)).length;
+   if(have<needed)local.push(`${POST_SHORT[post]}: ${fn} ${have}/${needed}`);
+  }
+ }
+ return {date,dd,total,minRegion,issues,local,kind:issues.length?'bad':local.length?'warn':'ok'};
+}
+function planHtml(p){
+ const label=p.kind==='bad'?'REGIONAAL TEKORT':p.kind==='warn'?'VERDELING / FUNCTIES AANDACHT':'OP STERKTE';
+ const cls=p.kind==='bad'?'transfer-bad':p.kind==='warn'?'transfer-warn':'transfer-ok';
+ return `<div class="transfer-row"><span class="transfer-tag ${cls}">${label}</span><b>${esc(p.date)} ${p.dd}</b> — regionaal ${p.total}/${p.minRegion||'–'} personen`+
+ (p.issues.length?`<div class="transfer-bad">${esc(p.issues.join('; '))}</div>`:'')+
+ (p.local.length?`<div class="transfer-warn">Lokale aandachtspunten: ${esc(p.local.join('; '))}</div>`:'')+'</div>';
+}
+function renderRegionalAdvice(){
+ const host=document.getElementById('regionalAdvice');if(!host)return;
+ const details=document.getElementById('regionalDetails');details.classList.remove('hidden');if(!details.open)return;
+ const dates=selectedDates(),part=selectedDaypart(),parts=part==='beide'?['dag','nacht']:[part];
+ const plans=dates.slice(0,31).flatMap(d=>parts.filter(dd=>POSTS.some(p=>hasData(d,p,dd))).map(dd=>regionPlan(d,dd)));
+ const flagged=plans.filter(p=>p.kind!=='ok');
+ host.innerHTML='<div class="footerNote">Gezamenlijk totaal van de drie posten is leidend voor het regionale personeelstekort. Lokale afwijkingen en functietekorten blijven zichtbaar; er worden geen verschuifadviezen gegeven.</div>'+
+ (flagged.length?flagged.slice(0,70).map(planHtml).join(''):'<div class="transfer-row transfer-ok">Geen regionale of lokale aandachtspunten in de gekozen periode.</div>');
+}
+document.getElementById('regionalDetails').addEventListener('toggle',e=>{if(e.target.open && state.loaded)renderRegionalAdvice()});
+const originalRenderV61=render;
+render=function(){originalRenderV61();renderRegionalAdvice();};
+const originalDayDetailV61=openDayDetail;
+openDayDetail=function(date){originalDayDetailV61(date);
+ const host=document.getElementById('dailyBody');
+ const section=document.createElement('div');section.className='dailysection';
+ section.innerHTML='<details><summary class="dailysection-head" style="cursor:pointer"><h3>Regionale beoordeling (optioneel)</h3></summary><div class="dailysection-body" id="dailyRegionBody"></div></details>';
+ section.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)e.target.querySelector('#dailyRegionBody').innerHTML=['dag','nacht'].map(dd=>planHtml(regionPlan(date,dd))).join('')});
+ host.insertBefore(section,host.firstChild.nextSibling);
+};
+
+document.getElementById("uploadBtn").addEventListener("click",()=>document.getElementById("fileInput").click());document.getElementById("fileInput").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{await readWorkbook(f)}catch(err){const s=document.getElementById("uploadStatus");s.className="err";s.textContent="Fout: "+err.message}});const ub=document.getElementById("uploadBox");["dragenter","dragover"].forEach(ev=>ub.addEventListener(ev,e=>{e.preventDefault();ub.classList.add("drag")}));["dragleave","drop"].forEach(ev=>ub.addEventListener(ev,e=>{e.preventDefault();ub.classList.remove("drag")}));ub.addEventListener("drop",async e=>{const f=e.dataTransfer.files[0];if(!f)return;try{await readWorkbook(f)}catch(err){const s=document.getElementById("uploadStatus");s.className="err";s.textContent="Fout: "+err.message}});["startDate","daysSelect","postSelect","daypartSelect","yearSelect"].forEach(id=>document.getElementById(id).addEventListener("change",render));["includeInwerk","includeExtra"].forEach(id=>document.getElementById(id).addEventListener("change",render));document.getElementById("drawerClose").addEventListener("click",()=>document.getElementById("drawerBack").classList.add("hidden"));document.getElementById("drawerBack").addEventListener("click",e=>{if(e.target.id==="drawerBack")e.currentTarget.classList.add("hidden")});document.getElementById("normBtn").addEventListener("click",()=>{if(!state.loaded){alert("Lees eerst een roosterexport in.");return}openNorms()});document.getElementById("normClose").addEventListener("click",()=>document.getElementById("normBack").classList.add("hidden"));document.getElementById("normBack").addEventListener("click",e=>{if(e.target.id==="normBack")e.currentTarget.classList.add("hidden")});document.getElementById("normSave").addEventListener("click",saveNormInputs);document.getElementById("normReset").addEventListener("click",()=>{localStorage.removeItem(STORAGE_KEY);openNorms()});document.getElementById("dailyClose").addEventListener("click",()=>document.getElementById("dailyBack").classList.add("hidden"));document.getElementById("dailyBack").addEventListener("click",e=>{if(e.target.id==="dailyBack")e.currentTarget.classList.add("hidden")});document.getElementById("dailyPrev").addEventListener("click",()=>stepDaily(-1));document.getElementById("dailyNext").addEventListener("click",()=>stepDaily(1));document.addEventListener("keydown",e=>{if(document.getElementById("dailyBack").classList.contains("hidden"))return;if(e.key==="Escape")document.getElementById("dailyBack").classList.add("hidden");if(e.key==="ArrowLeft")stepDaily(-1);if(e.key==="ArrowRight")stepDaily(1)});document.getElementById("resetBtn").addEventListener("click",()=>{state.loaded=false;state.data=new Map();state.datums=[];state.roosterRows=[];state.overwerkRows=[];state.functieNamen=[];state.functiesByPn=new Map();document.getElementById("dashboard").classList.add("hidden");document.getElementById("fileInput").value="";const s=document.getElementById("uploadStatus");s.className="";s.textContent="Nog geen bestand ingelezen."});
+// C-quential: afzonderlijke lokale import, zonder wijziging van de Excel-data.
+const CQ_POSTS={'8':POSTS[0],'9':POSTS[1],'10':POSTS[2]};
+const CQ_PARTS={N24:['dag','nacht'],Z24:['dag','nacht'],E24:['dag','nacht'],V24:['dag','nacht'],M24:['dag','nacht'],ND:['dag'],ZD:['dag'],ED:['dag'],VD:['dag'],MD:['dag'],RDMw:['dag'],NN:['nacht'],ZN:['nacht'],EN:['nacht'],VN:['nacht'],MN:['nacht']};
+const CQ_EXTRA=new Set(['M24','MD','MN']);
+const CQ_NON=new Set(['S','V','Z','BV','BDV','RDM','OefA','OefZ','-']);
+let cqStage=new Map(),cqActive=new Map(),cqSelected=false,cqModel=null;
+const cqEl=id=>document.getElementById(id);
+function cqStatus(msg,err=false){cqEl('cqStatus').textContent=msg;cqEl('cqStatus').className=err?'err':'ok'}
+function cqAssert(ok,msg){if(!ok)throw new Error(msg)}
+function cqDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s}
+function cqValidate(x){
+ cqAssert(x&&['cquential-planbord-proef-v1','cquential-planbord-v2'].includes(x.formaat),'Onbekend JSON-formaat.');
+ const rid=String(x.rooster_id),post=CQ_POSTS[rid];cqAssert(post&&post===x.post,'Rooster-ID en post komen niet overeen.');
+ const days=x.dagen; cqAssert(Array.isArray(days)&&days.length>0&&days.length<=56&&days.every(cqDate),'Ongeldige roosterperiode (max. 56 dagen per export).');
+ cqAssert(x.van===days[0]&&x.tot===days.at(-1)&&days.every((d,i)=>!i||Date.parse(d)-Date.parse(days[i-1])===86400000),'Datums ontbreken of sluiten niet aan.');
+ cqAssert(Array.isArray(x.medewerkers)&&x.medewerkers.length>0,'Geen medewerkers.');
+ const ids=new Set(),dateSet=new Set(days),snap=new Map(days.map(d=>[d,[]]));
+ for(const m of x.medewerkers){
+  cqAssert(m&&typeof m.bron_id==='string'&&m.bron_id.trim()&&typeof m.naam==='string'&&m.naam.trim()&&!ids.has(m.bron_id),'Medewerker-ID ontbreekt of is dubbel.');ids.add(m.bron_id);
+  cqAssert(Array.isArray(m.rooster)&&m.rooster.length===days.length,'Onvolledige medewerkerregel.');const seen=new Set();
+  const functies=Array.isArray(m.functies)&&m.functies.every(f=>typeof f==='string'&&f.trim())?[...new Set(m.functies.map(f=>f.trim()))]:null;
+  for(const c of m.rooster){cqAssert(c&&dateSet.has(c.datum)&&!seen.has(c.datum)&&Array.isArray(c.diensten)&&typeof c.controle_nodig==='boolean','Onvolledige of dubbele dagcel.');seen.add(c.datum);
+   const diensten=c.diensten.map(s=>{cqAssert(s&&typeof s.code==='string'&&s.code.trim()&&typeof s.uitgaand==='boolean'&&typeof s.inkomend==='boolean'&&typeof s.controle_nodig==='boolean'&&(s.bestemming===null||typeof s.bestemming==='string'),'Ongeldige dienstregel.');return {code:s.code.trim(),uitgaand:s.uitgaand,inkomend:s.inkomend,bestemming:s.bestemming,controle_nodig:s.controle_nodig};});
+   snap.get(c.datum).push({id:m.bron_id,naam:m.naam.trim(),functies,diensten,controle:c.controle_nodig});
+  }
+ }
+ return new Map(days.map(d=>[post+'|'+d,{post,datum:d,medewerkers:snap.get(d)}]));
+}
+function cqCollect(xs){const tmp=new Map(cqStage);let n=0,overlap=0;for(const x of xs){for(const [k,v] of cqValidate(x)){if(tmp.has(k)||cqActive.has(k))overlap++;tmp.set(k,v);n++}}cqStage=tmp;cqStageRender();cqStatus(`${n} postdagen gecontroleerd. ${overlap?overlap+' overlappende postdagen; laatste gekozen export wordt bij toepassen gebruikt. ':''}Klik op 'Toepassen' voor de voorvertoning.`)}
+function cqStageRender(){const merged=new Map([...cqActive,...cqStage]);cqEl('cqStage').innerHTML=POSTS.map(p=>{const a=[...merged.values()].filter(v=>v.post===p).map(v=>v.datum).sort();return `<div class="summarybox"><div class="slabel">${esc(POST_SHORT[p])}</div><div class="svalue">${a.length} dagen</div><div class="ssub">${a.length?esc(a[0]+' t/m '+a.at(-1)):'Nog niet ingelezen'}${a.length&&Math.round((Date.parse(a.at(-1))-Date.parse(a[0]))/86400000)+1!==a.length?' • bevat gaten':''}</div></div>`}).join('');cqEl('cqApply').disabled=!cqStage.size;}
+function cqBuild(){
+ const byDate=new Map(),unknown=new Map(),identity=new Map(),conflicts=new Set(),outgoing=[],issues=[];let flagged=0;
+ const keyName=n=>n.toLocaleLowerCase('nl-NL').replace(/\s+/g,' ');
+ for(const snap of cqActive.values())for(const m of snap.medewerkers){const n=keyName(m.naam);if(identity.has(m.id)&&identity.get(m.id)!==n)conflicts.add(m.id);identity.set(m.id,n)}
+ const nameIds=new Map();for(const [id,n] of identity){if(!nameIds.has(n))nameIds.set(n,new Set());nameIds.get(n).add(id)}for(const ids of nameIds.values())if(ids.size>1)for(const id of ids)conflicts.add(id);
+ for(const snap of cqActive.values()){
+  if(!byDate.has(snap.datum))byDate.set(snap.datum,new Map());const pm=byDate.get(snap.datum);const result={dag:new Map(),nacht:new Map(),flags:0};pm.set(snap.post,result);
+  for(const m of snap.medewerkers){for(const s of m.diensten){
+   if(!Object.hasOwn(CQ_PARTS,s.code)&&!CQ_NON.has(s.code)){unknown.set(s.code,(unknown.get(s.code)||0)+1);continue;}
+   const parts=CQ_PARTS[s.code];if(!parts||(!cqEl('cqExtra').checked&&CQ_EXTRA.has(s.code)))continue;
+   if(s.uitgaand){outgoing.push({date:snap.datum,from:snap.post,to:String(s.bestemming||'').replace(/^\(|\)$/g,'').trim(),id:m.id,parts});continue;}
+   if(s.bestemming&&String(s.bestemming).replace(/^\(|\)$/g,'').trim()!==snap.post){issues.push('Afwijkende bestemming');continue;}
+   for(const dd of parts){const map=result[dd];const old=map.get(m.id);const check=!!(m.controle||s.controle_nodig||conflicts.has(m.id));map.set(m.id,{id:m.id,naam:m.naam,functies:m.functies,code:old?[...new Set([...old.code.split(' / '),s.code])].join(' / '):s.code,check:check||!!old?.check,inkomend:s.inkomend||!!old?.inkomend});}
+  }}
+  result.flags=[...result.dag.values(),...result.nacht.values()].filter(m=>m.check).length;flagged+=result.flags;
+ }
+ let missingTransfer=0,double=0;for(const t of outgoing){const target=byDate.get(t.date)?.get(t.to);if(target){if(t.parts.some(dd=>!target[dd].has(t.id)))missingTransfer++;}else if(!POSTS.includes(t.to))missingTransfer++;}
+ for(const pm of byDate.values())for(const dd of ['dag','nacht']){const seen=new Set();for(const v of pm.values())for(const id of v[dd].keys()){if(seen.has(id))double++;seen.add(id)}}
+ return {byDate,unknown,conflicts,flagged,missingTransfer,double,issues};
+}
+function cqPeople(date,post,dd){const pm=cqModel.byDate.get(date);if(!pm)return null;const posts=post==='ALL'?POSTS:[post];if(posts.some(p=>!pm.has(p)))return null;const out=new Map();for(const p of posts)for(const [id,m] of pm.get(p)[dd])out.set(id,{...m,post:p});return [...out.values()];}
+function cqRender(){
+ cqModel=cqBuild();const ds=[...cqModel.byDate.keys()].sort();if(!ds.length){cqEl('cqResults').classList.add('hidden');return}cqEl('cqResults').classList.remove('hidden');const start=cqEl('cqStart');start.min=ds[0];start.max=ds.at(-1);if(!start.value||start.value<start.min||start.value>start.max)start.value=ds[0];
+ const end=Number(cqEl('cqDays').value),dates=[];for(let d=start.value;d<=ds.at(-1)&&dates.length<end;d=datumPlus(d,1))dates.push(d);const post=cqEl('cqPost').value,parts=cqEl('cqPart').value==='beide'?['dag','nacht']:[cqEl('cqPart').value];
+ const fnSet=new Set();for(const snap of cqActive.values())for(const m of snap.medewerkers)for(const f of m.functies||[])fnSet.add(f);const fns=['__TOTAL__',...Array.from(fnSet).sort((a,b)=>a.localeCompare(b,'nl'))];
+ const oldFns=state.functieNamen;state.functieNamen=fns.slice(1);const norms=loadNorms();state.functieNamen=oldFns;
+ let minimum=Infinity,below=0,missing=0;for(const d of dates)for(const dd of parts){const pp=cqPeople(d,post,dd);if(!pp){missing++;continue}minimum=Math.min(minimum,pp.length);if(pp.length<norms.__TOTAL__[post])below++;}
+ cqEl('cqKpis').innerHTML=[['Laagste geplande bezetting',minimum===Infinity?'—':minimum],['Dag­delen onder norm',below],['Dag­delen zonder volledige data',missing],['Controle-indicaties (alle data)',cqModel.flagged]].map(([l,v])=>`<div class="kpi"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div></div>`).join('');
+ cqEl('cqWarning').textContent='Voorlopige geplande bezetting; controle-indicaties blijven meetellen maar moeten worden nagekeken. '+(cqModel.unknown.size?'Niet beoordeelde codes (niet meegeteld): '+[...cqModel.unknown].map(([k,v])=>k+' ('+v+')').join(', ')+'. ':'')+(cqModel.conflicts.size?'Medewerker-ID/naamconflicten: '+cqModel.conflicts.size+'. ':'')+(cqModel.double?'Dubbele inzet op verschillende posten: '+cqModel.double+' dagdelen; regionaal één keer geteld. ':'')+(cqModel.missingTransfer?'Uitgaande diensten zonder passende ontvangst: '+cqModel.missingTransfer+'. ':'')+(cqModel.issues.length?'Afwijkende bestemmingen uitgesloten: '+cqModel.issues.length+'. ':'')+(!fnSet.size?'Functies ontbreken in deze export. ':'')+'Gewogen uren, verlofplaatsen, AGV/OV, overwerk en volledige toestanden zijn alleen via Excel beschikbaar.';
+ const head=dates.map(d=>`<th class="dayhead"><strong>${esc(dateLabel(d).main)}</strong><small>${esc(dateLabel(d).sub)}</small></th>`).join('');
+ const body=fns.map((fn,i)=>{const n=norms[fn]?.[post]||0;return `<tr><td class="rowname">${esc(i?fn:'Totaal medewerkers')}<span class="norm">${n?'norm '+n:'geen norm'}</span></td>`+dates.map(d=>{const vals=parts.map(dd=>{const pp=cqPeople(d,post,dd),known=pp!==null&&(!i||pp.every(m=>m.functies!==null));const count=known?(i?pp.filter(m=>m.functies.includes(fn)).length:pp.length):null;return {dd,count,check:pp?.some(m=>m.check),cls:count===null?'nodata':cellClass(count,n,true)}});const cls=vals.some(v=>v.cls==='bad')?'bad':vals.some(v=>v.cls==='nodata')?'nodata':vals.some(v=>v.cls==='exact')?'exact':vals.some(v=>v.cls==='ok')?'ok':'none';return `<td class="cell ${cls}" data-cqdate="${d}" data-cqfn="${esc(fn)}"><div class="two">${vals.map(v=>`<div class="line"><span class="badgeDD">${v.dd==='dag'?'D':'N'}</span><span class="num">${v.count===null?'—':v.count+(n?'/'+n:'')+(v.check?' ⚠':'')}</span></div>`).join('')}</div></td>`}).join('')+'</tr>'}).join('');
+ cqEl('cqMatrix').innerHTML=`<table class="matrix"><thead><tr><th>Functie</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+ cqEl('cqMatrix').querySelectorAll('[data-cqdate]').forEach(el=>el.addEventListener('click',()=>cqDetail(el.dataset.cqdate,post,el.dataset.cqfn)));
+}
+function cqDetail(date,post,fn){cqEl('drawerTitle').textContent=fn==='__TOTAL__'?'Totaal medewerkers':fn;cqEl('drawerSub').textContent=date+' • '+POST_SHORT[post]+' • C-quential (voorlopig)';cqEl('drawerBody').innerHTML=['dag','nacht'].map(dd=>{const pp=cqPeople(date,post,dd);if(!pp||fn!=='__TOTAL__'&&pp.some(m=>m.functies===null))return `<div class="detailsection"><h3>${dd}</h3>Onvoldoende brongegevens.</div>`;const a=pp.filter(m=>fn==='__TOTAL__'||m.functies.includes(fn));return `<div class="detailsection"><h3>${dd} — ${a.length}</h3>${a.map(m=>`<div class="person"><div><b>${esc(m.naam)}</b><div class="meta">${esc(POST_SHORT[m.post])} • ${esc(m.code)}${m.inkomend?' • inkomend':''}</div></div><div class="warn">${m.check?'Controle nodig':''}</div></div>`).join('')||'Niemand.'}</div>`}).join('');cqEl('drawerBack').classList.remove('hidden')}
+function cqMode(on){cqSelected=on;cqEl('cqPanel').classList.toggle('hidden',!on);cqEl('uploadBox').classList.toggle('hidden',on);cqEl('dashboard').classList.toggle('hidden',on||!state.loaded);cqEl('cqMode').classList.toggle('primary',on);cqEl('excelMode').classList.toggle('primary',!on);cqEl('normBtn').disabled=on;cqEl('resetBtn').disabled=on;}
+cqEl('cqMode').onclick=()=>cqMode(true);cqEl('excelMode').onclick=()=>{cqMode(false);if(state.loaded)render()};
+cqEl('cqFileBtn').onclick=()=>cqEl('cqFile').click();cqEl('cqFile').onchange=async e=>{try{const files=[...e.target.files];if(!files.length)return;cqCollect(await Promise.all(files.map(async f=>JSON.parse(await f.text()))));}catch(e){cqStatus(e.message,true)}finally{cqEl('cqFile').value=''}};
+cqEl('cqPasteBtn').onclick=()=>{try{cqCollect([JSON.parse(cqEl('cqPaste').value)]);cqEl('cqPaste').value=''}catch(e){cqStatus(e.message,true)}};
+cqEl('cqApply').onclick=()=>{cqActive=new Map([...cqActive,...cqStage]);cqStage.clear();cqStageRender();cqRender();cqStatus('Voorvertoning bijgewerkt. Geen gegevens naar een server verstuurd.');};
+cqEl('cqClear').onclick=()=>{if(confirm('Alle lokaal verzamelde C-quential-roosters wissen? Excel blijft behouden.')){cqStage.clear();cqActive.clear();cqStageRender();cqRender();cqEl('cqPaste').value='';cqStatus('C-quential-roosters gewist.')}};
+for(const id of ['cqStart','cqDays','cqPost','cqPart','cqExtra'])cqEl(id).onchange=cqRender;
+cqStageRender();
+
+})();
+</script>
+</body>
+</html>
