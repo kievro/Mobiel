@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dagplanning Brandweer · v9 dec 2026 – C-quential import v8</title>
+<title>Dagplanning Brandweer · v9 dec 2026 – C-quential import v9</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚒</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -625,7 +625,19 @@ const STANDAARD_VOERTUIG_FUNCTIE_GROEPEN = [
 ];
 function functieGroepenVoorPost(postId){
   const post = State.config.posten.find(p=>p.id===postId);
-  return (post && post.voertuigFuncties) ? post.voertuigFuncties : STANDAARD_VOERTUIG_FUNCTIE_GROEPEN;
+  const basis = (post && post.voertuigFuncties) ? post.voertuigFuncties : STANDAARD_VOERTUIG_FUNCTIE_GROEPEN;
+  // Vier optionele reserveplaatsen bij de drie 24-uursdienstposten. Behoud bestaande
+  // functienamen en sleutels; vul alleen ontbrekende plaatsen aan, zonder config te schrijven.
+  if(!['post1','post2','post3'].includes(postId)) return basis;
+  const groepen = basis.map(g=>({...g,functies:[...g.functies]}));
+  const aanwezig = new Set(groepen.flatMap(g=>g.functies).map(cqReserveNum).filter(Boolean));
+  const ontbrekend = [1,2,3,4].filter(n=>!aanwezig.has(n)).map(n=>'Reserve '+n);
+  if(ontbrekend.length){
+    const groep = groepen.find(g=>/^res(?:erve)?s?$/i.test(String(g.groep).trim()) || g.functies.some(f=>cqReserveNum(f)));
+    if(groep) groep.functies.push(...ontbrekend);
+    else groepen.push({groep:'Reserve',functies:ontbrekend});
+  }
+  return groepen;
 }
 function functiesFlatVoorPost(postId){
   const flat = [];
@@ -683,7 +695,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 if(supa && window.Foto) Foto.koppel(supa, document);
 if(window.Herlaad && supa) Herlaad.start(supa, { app: 'dagstaat', veilig: function(){ var m = document.getElementById('modalOverlay'); return (!m || m.classList.contains('hidden')) && !(typeof State !== 'undefined' && State && State.opslaanBezig); } });
-const APP_VERSIE = '9 dec 2026 – C-quential import v8';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
+const APP_VERSIE = '9 dec 2026 – C-quential import v9';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
 
 // Pas dit aan zodra bekend is waar PloegCompleet definitief gehost wordt (bijv. een
 // submap naast Dagstaat op dezelfde NAS, of een heel ander adres). Relatief pad
@@ -6031,32 +6043,55 @@ function cqDoelPost(rooster){
 }
 function cqNaam(s){return String(s||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');}
 function cqMagImporteren(){return ['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk) && State.rol===State.rolWerkelijk && !!State.ingelogdPersoon;}
-// Reservevelden verschijnen in C-quential soms pas wanneer ze nodig zijn.
-// Herken uitsluitend expliciet benoemde Reserve 1 t/m 4; nooit een onbekende voertuigfunctie raden.
+// Reserve 4 kan in C-quential abusievelijk ook Res 3 heten.
+function cqReserveNum(label){return Number(cqNaam(label).match(/^(?:res\.?|reserve)\s*([1-4])$/)?.[1]||0);}
 function cqBronRooster(bron){
   const vast=cqRooster(bron.rooster_id);
-  const rooster={...vast,posities:{...vast.posities},labels:{...vast.labels}};
-  const reserveCodes=new Map();
+  const rooster={...vast,posities:{...vast.posities},labels:{...vast.labels},reserveNotities:[]};
+  const perCode=new Map(), driePerDeel={Dag:[],Nacht:[]};
   for(const [code,label] of Object.entries(vast.labels)){
-    const m=cqNaam(label).match(/^(?:res\.?|reserve)\s*([1-4])$/);
-    if(m)reserveCodes.set(m[1],code);
+    const n=cqReserveNum(label); if(n) perCode.set(code,n);
   }
   for(const r of bron.posities){
     if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!/^\d+$/.test(r.positie_id)||typeof r.functie!=='string'||!r.functie.trim()||r.functie.length>150)throw Error('Ongeldig positieveld of dagdeel in bron. Niets wordt opgeslagen.');
-    const code=r.positie_id;
-    if(Object.hasOwn(vast.posities,code))continue;
-    const m=cqNaam(r.functie).match(/^(?:res\.?|reserve)\s*([1-4])$/);
-    if(!m)throw Error(rooster.naam+' · onbekende functiecode '+code+' ('+r.functie+') / '+r.dagdeel+'. Niets wordt opgeslagen.');
-    const n=m[1];
-    if(reserveCodes.has(n)&&reserveCodes.get(n)!==code)throw Error('Meerdere broncodes voor Reserve '+n+'. Controleer de indeling.');
-    if(Object.hasOwn(rooster.posities,code)&&!rooster.posities[code].includes('Reserve '+n))throw Error('Afwijkende reservefunctie bij positie '+code+'.');
-    reserveCodes.set(n,code);
-    rooster.posities[code]=['Reserve '+n,'Res '+n,'Res. '+n];
-    rooster.labels[code]=r.functie;
+    const code=r.positie_id, n=cqReserveNum(r.functie);
+    if(Object.hasOwn(vast.posities,code)&&!cqReserveNum(vast.labels[code]))continue;
+    if(!n)throw Error(rooster.naam+' · onbekende of afwijkende functiecode '+code+' ('+r.functie+') / '+r.dagdeel+'. Niets wordt opgeslagen.');
+    if(perCode.has(code)&&perCode.get(code)!==n)throw Error('Positie '+code+' heeft afwijkende reservebenamingen. Niets wordt opgeslagen.');
+    perCode.set(code,n);
+    if(n===3&&!driePerDeel[r.dagdeel].includes(code))driePerDeel[r.dagdeel].push(code);
+  }
+  const drie=[...perCode].filter(([code,n])=>n===3).map(([code])=>code);
+  const vier=[...perCode].filter(([code,n])=>n===4).map(([code])=>code);
+  const doel=new Map(perCode);
+  if(drie.length>2||vier.length>1||(drie.length===2&&vier.length))throw Error('Meer dan vier afzonderlijke reserveplaatsen of tegenstrijdige Res 3/4-codes. Niets wordt opgeslagen.');
+  if(drie.length===2){
+    const paren=Object.values(driePerDeel).filter(a=>a.length===2);
+    if(paren.length){
+      const [eerste,tweede]=paren[0];
+      if(paren.some(a=>a[0]!==eerste||a[1]!==tweede))throw Error('De volgorde van beide Res 3-velden verschilt tussen dag en nacht. Niets wordt opgeslagen.');
+      doel.set(eerste,3);doel.set(tweede,4);
+    }else{
+      const keuze=bron._reserve3Keuze;
+      if(!['3','4'].includes(keuze)){const e=Error('Res 3 staat onder twee codes ('+drie.join(', ')+') die niet tegelijk zichtbaar zijn. Kies voor de eerste code de juiste reserveplaats.');e.reserveKeuze=drie[0];throw e;}
+      doel.set(drie[0],Number(keuze));doel.set(drie[1],7-Number(keuze));
+    }
+  }else if(drie.length===1&&!vier.length){
+    const keuze=bron._reserve3Keuze;
+    if(!['3','4'].includes(keuze)){const e=Error('C-quential noemt Reserve 3 en 4 allebei Res 3. Alleen code '+drie[0]+' is zichtbaar. Kies de werkelijke reserveplaats voordat je verdergaat.');e.reserveKeuze=drie[0];throw e;}
+    doel.set(drie[0],Number(keuze));
+  }
+  const gebruikt=new Set();
+  for(const [code,n] of doel){
+    if(gebruikt.has(n))throw Error('Meerdere broncodes voor Reserve '+n+'. Controleer de indeling.');
+    gebruikt.add(n);
+    rooster.posities[code]=['Reserve '+n,'Res '+n,'Res. '+n,'Res'+n,'Reserve'+n];
+    rooster.labels[code]='Res '+perCode.get(code);
+    if(perCode.get(code)!==n)rooster.reserveNotities.push('C-quential Res '+perCode.get(code)+' (code '+code+') wordt gekoppeld aan Reserve '+n+'. Controleer dit.');
   }
   return rooster;
 }
-function cqParse(tekst){
+function cqParse(tekst,reserveKeuze){
   if(tekst.length>250000) throw Error('De invoer is te groot. Exporteer één dienst.');
   let d;try{d=JSON.parse(tekst);}catch(e){throw Error('Ongeldige of afgekorte JSON. Gebruik de volledige kopieerknop van de bookmarklet.');}
   if(!d || typeof d!=='object' || Array.isArray(d)) throw Error('Ongeldige brongegevens.');
@@ -6064,6 +6099,8 @@ function cqParse(tekst){
   if(typeof d.datum!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.datum)||fmtKey(parseKey(d.datum))!==d.datum) throw Error('Ongeldige dienstdatum in C-quential.');
   if(!Array.isArray(d.posities)||!d.posities.length) throw Error('Geen positievelden ontvangen. Kopieer de volledige voertuigindeling opnieuw.');
   if(d.posities.length>200)throw Error('Ongebruikelijk grote bronindeling ('+d.posities.length+' velden). Exporteer één dienst.');
+  // Alleen de expliciete keuze in dit importvenster telt, nooit metadata uit het klembord.
+  d._reserve3Keuze=reserveKeuze;
   const rooster=cqBronRooster(d);
   const gezien=new Set(), bronNamen=new Map();
   for(const r of d.posities){
@@ -6098,7 +6135,7 @@ function cqFunctieMap(postId, bron){
 }
 function cqMaakVoorstel(bron, basis, map, wisLeeg, koppelingen){
   const rooster=cqBronRooster(bron);
-  const dag=JSON.parse(JSON.stringify(basis)), regels=[], fouten=[], meldingen=new Set(), aanwezig=new Map(), gebruikt=new Map();
+  const dag=JSON.parse(JSON.stringify(basis)), regels=[], fouten=[], meldingen=new Set(rooster.reserveNotities), aanwezig=new Map(), gebruikt=new Map();
   const naamVan=id=>{const p=State.personen.find(p=>p.id===id)||(dag.extraPersonen||[]).find(p=>p.personId===id||p.id===id);return id?(p?.naam||String(id)):'— leeg —';};
   for(const deel of ['Dag','Nacht']){
     const ontbrekend=Object.keys(rooster.posities).filter(code=>!bron.posities.some(r=>r.dagdeel===deel&&r.positie_id===code));
@@ -6184,15 +6221,23 @@ function openCqImport(){
   box.innerHTML=`<div class="modal-head"><h3>C-quential · voertuigindeling importeren</h3><button class="modal-close" type="button" id="cqSluit">✕</button></div><p id="cqDoel"><strong>Post en datum worden automatisch uit C-quential gekozen.</strong></p><p class="hint">Ede Stad, Arnhem Noord en Arnhem Zuid. Dagstaat probeert het klembord te lezen. Lukt dat niet, plak dan de volledige JSON (Ctrl+V). Alleen na controle en bevestiging wordt opgeslagen.</p><div class="field"><label for="cqInvoer">Roostergegevens (JSON)</label><textarea id="cqInvoer" rows="5" placeholder="Plak met Ctrl+V"></textarea></div><label style="display:block;font-size:13px;margin:10px 0"><input type="checkbox" id="cqWisLeeg"> Ook bestaande toewijzingen wissen als de bronpositie leeg is</label><div class="modal-actions"><button class="btn primary" type="button" id="cqLees">Controleer import</button></div><div id="cqResultaat" aria-live="polite"></div>`;
   document.getElementById('modalOverlay').classList.remove('hidden');
   const sluit=box.querySelector('#cqSluit'), invoer=box.querySelector('#cqInvoer'), lees=box.querySelector('#cqLees'), wis=box.querySelector('#cqWisLeeg'), uit=box.querySelector('#cqResultaat');
-  let bron=null,basis=null,versie=null, bestaat=false,map=null,voorstel=null,koppelingen=Object.create(null),bezig=false;
+  let bron=null,basis=null,versie=null, bestaat=false,map=null,voorstel=null,koppelingen=Object.create(null),bezig=false,reserveKeuze="";
   const context=()=>cqMagImporteren()&&actieveDagKlopt()&&!['config','posten','ploegen','personen'].some(k=>(State.laadFouten||[]).includes(k))&&State.currentPost===post&&fmtKey(State.currentDate)===datum&&box.contains(uit)&&!document.getElementById('modalOverlay').classList.contains('hidden');
-  function toonFout(e){uit.innerHTML='<div class="load-warning" style="margin-top:12px">'+esc(e.message||e)+'</div>';}
+  function toonFout(e){
+    uit.innerHTML='<div class="load-warning" style="margin-top:12px">'+esc(e.message||e)+'</div>';
+    if(e.reserveKeuze){
+      uit.innerHTML+=`<div class="field"><label>Bronpositie ${esc(e.reserveKeuze)} – werkelijke reserveplaats</label><select id="cqReserveKeuze"><option value="">— Kies na controle in C-quential —</option><option value="3">Reserve 3 (derde rij)</option><option value="4">Reserve 4 (vierde rij, ook Res 3 genoemd)</option></select></div><button class="btn primary" type="button" id="cqReserveVerder" disabled>Controleer opnieuw</button>`;
+      const keuze=uit.querySelector('#cqReserveKeuze'), verder=uit.querySelector('#cqReserveVerder');
+      keuze.onchange=()=>{verder.disabled=!keuze.value;};
+      verder.onclick=()=>{if(!keuze.value||bezig)return;reserveKeuze=keuze.value;lees.click();};
+    }
+  }
   function teken(){
     if(!bron||!basis)return;
     try{
       voorstel=cqMaakVoorstel(bron,basis,map,wis.checked,koppelingen);
       const onbekend=new Map();for(const r of bron.posities){if(r.medewerker_id!=='0'&&State.personen.filter(p=>cqNaam(p.naam)===cqNaam(r.naam)).length!==1)onbekend.set(r.medewerker_id,r.naam);}
-      uit.innerHTML=`<hr style="border:0;border-top:1px solid var(--border);margin:18px 0"><strong>${voorstel.regels.length} posities · ${voorstel.personen} gekoppelde medewerkers · ${voorstel.wijzigingen} wijzigingen</strong>${onbekend.size?`<div class="load-warning">Koppel de onbekende namen handmatig aan de bestaande personeelslijst.</div>${[...onbekend].map(([id,naam])=>`<div class="field"><label>${esc(naam)} (C-quential)</label><select data-cq-persoon="${esc(id)}"><option value="">— Kies medewerker —</option>${State.personen.slice().sort((a,b)=>a.naam.localeCompare(b.naam,'nl')).map(p=>`<option value="${esc(p.id)}" ${koppelingen[id]===p.id?'selected':''}>${esc(p.naam)} · ${esc(postNaam(p.postId))}</option>`).join('')}</select></div>`).join('')}`:''}${voorstel.fouten.length?`<div class="load-warning">${voorstel.fouten.map(esc).join('<br>')}</div>`:''}${voorstel.meldingen.length?`<div class="load-warning" style="display:block"><strong>Aandachtspunten</strong><br>${voorstel.meldingen.map(esc).join('<br>')}</div>`:''}<div class="hint">Nacht wordt gekoppeld aan Avond in Dagstaat. Niet aanwezige bronposities en bestaande planningscellen blijven behouden. Het aantal posities mag verschillen. Ontbrekende bronposities worden vermeld en blijven ongemoeid; Extra reservevelden (Reserve 1 t/m 4) worden op naam herkend als ze eenduidig in Dagstaat bestaan; overige onbekende codes blokkeren de import. Niet ingeplande ploegleden worden niet automatisch afwezig gezet.</div><div class="table-wrap-scroll" style="max-height:42vh;margin-top:12px"><table class="pers-table"><thead><tr><th>Dagdeel</th><th>Functie</th><th>Huidig</th><th>Na import</th><th>Status</th></tr></thead><tbody>${voorstel.regels.map(x=>`<tr><td>${esc(x.r.dagdeel)}</td><td>${esc(x.f.naam)}</td><td>${esc(x.oudNaam)}</td><td>${esc(x.nieuwNaam)}</td><td style="color:${x.fout?'var(--red-text)':x.oud!==x.nieuw?'var(--amber)':'var(--text-dim)'}">${esc(x.status)}</td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button type="button" class="btn primary" id="cqBewaar" ${voorstel.fouten.length?'disabled':''}>Bevestig en sla op · ${esc(postNaam(post))} · ${esc(datum)}</button></div>`;
+      uit.innerHTML=`<hr style="border:0;border-top:1px solid var(--border);margin:18px 0"><strong>${voorstel.regels.length} posities · ${voorstel.personen} gekoppelde medewerkers · ${voorstel.wijzigingen} wijzigingen</strong>${onbekend.size?`<div class="load-warning">Koppel de onbekende namen handmatig aan de bestaande personeelslijst.</div>${[...onbekend].map(([id,naam])=>`<div class="field"><label>${esc(naam)} (C-quential)</label><select data-cq-persoon="${esc(id)}"><option value="">— Kies medewerker —</option>${State.personen.slice().sort((a,b)=>a.naam.localeCompare(b.naam,'nl')).map(p=>`<option value="${esc(p.id)}" ${koppelingen[id]===p.id?'selected':''}>${esc(p.naam)} · ${esc(postNaam(p.postId))}</option>`).join('')}</select></div>`).join('')}`:''}${voorstel.fouten.length?`<div class="load-warning">${voorstel.fouten.map(esc).join('<br>')}</div>`:''}${voorstel.meldingen.length?`<div class="load-warning" style="display:block"><strong>Aandachtspunten</strong><br>${voorstel.meldingen.map(esc).join('<br>')}</div>`:''}<div class="hint">Nacht wordt gekoppeld aan Avond in Dagstaat. Niet aanwezige bronposities en bestaande planningscellen blijven behouden. Het aantal posities mag verschillen. Ontbrekende bronposities worden vermeld en blijven ongemoeid; Reserve 1 t/m 4 zijn afzonderlijke functies; dubbele bronbenaming Res 3 wordt gecontroleerd. Overige onbekende codes blokkeren de import. Niet ingeplande ploegleden worden niet automatisch afwezig gezet.</div><div class="table-wrap-scroll" style="max-height:42vh;margin-top:12px"><table class="pers-table"><thead><tr><th>Dagdeel</th><th>Functie</th><th>Huidig</th><th>Na import</th><th>Status</th></tr></thead><tbody>${voorstel.regels.map(x=>`<tr><td>${esc(x.r.dagdeel)}</td><td>${esc(x.f.naam)}</td><td>${esc(x.oudNaam)}</td><td>${esc(x.nieuwNaam)}</td><td style="color:${x.fout?'var(--red-text)':x.oud!==x.nieuw?'var(--amber)':'var(--text-dim)'}">${esc(x.status)}</td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button type="button" class="btn primary" id="cqBewaar" ${voorstel.fouten.length?'disabled':''}>Bevestig en sla op · ${esc(postNaam(post))} · ${esc(datum)}</button></div>`;
       uit.querySelectorAll('[data-cq-persoon]').forEach(el=>el.onchange=()=>{koppelingen[el.dataset.cqPersoon]=el.value;teken();});
       uit.querySelector('#cqBewaar').onclick=bewaar;
     }catch(e){voorstel=null;toonFout(e);}
@@ -6224,12 +6269,12 @@ function openCqImport(){
     finally{State.opslaanBezig--;bezig=false;lees.disabled=false;sluit.disabled=false;wis.disabled=false;invoer.disabled=false;}
   }
   sluit.onclick=()=>{if(!bezig)closeModal();};
-  invoer.oninput=()=>{bron=null;voorstel=null;uit.innerHTML='';};
+  invoer.oninput=()=>{reserveKeuze='';bron=null;voorstel=null;uit.innerHTML='';};
   wis.onchange=()=>{if(!bezig)teken();};
   lees.onclick=async()=>{
     if(bezig||!context())return;bezig=true;lees.disabled=true;invoer.disabled=true;wis.disabled=true;sluit.disabled=true;bron=null;voorstel=null;uit.textContent='Actuele dag ophalen…';
     try{
-      const d=cqParse(invoer.value), doelPost=cqDoelPost(cqRooster(d.rooster_id)), doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
+      const d=cqParse(invoer.value,reserveKeuze), doelPost=cqDoelPost(cqRooster(d.rooster_id)), doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
       if(State.opslaanBezig>0)throw Error('Er wordt nog opgeslagen. Controleer de import opnieuw.');
       const f=cqFunctieMap(doelPost,d), r=await sGetDagMetRetry(doelKey);
       if(!context())return;if(!r.ok)throw Error('Dagstaat kon niet betrouwbaar worden opgehaald.');
@@ -6260,7 +6305,7 @@ function openCqImport(){
   invoer.addEventListener('paste', e=>{
     const tekst=e.clipboardData?.getData('text/plain');
     if(!tekst||bezig)return;
-    e.preventDefault();invoer.value=tekst;lees.click();
+    e.preventDefault();reserveKeuze="";invoer.value=tekst;lees.click();
   });
   if(navigator.clipboard && typeof navigator.clipboard.readText==='function'){
     navigator.clipboard.readText().then(tekst=>{
