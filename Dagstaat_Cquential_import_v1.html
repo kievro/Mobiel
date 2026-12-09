@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dagplanning Brandweer · v9 dec 2026 – C-quential proefimport v4</title>
+<title>Dagplanning Brandweer · v9 dec 2026 – C-quential import v5</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚒</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -488,7 +488,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
 
   <section id="tab-dashboard" class="hidden"><div id="dashboardGrid"></div></section>
 
-  <section id="tab-voertuigindeling" class="hidden"><div id="cqToolbar" class="hidden" style="margin-bottom:14px;"><button class="btn primary" type="button" id="cqOpen">⬇ Importeren vanuit C-quential</button> <span class="hint">Proefversie Ede Stad · dag en nacht</span></div><div id="voertuigGrid"></div></section>
+  <section id="tab-voertuigindeling" class="hidden"><div id="cqToolbar" class="hidden" style="margin-bottom:14px;"><button class="btn primary" type="button" id="cqOpen">⬇ Importeren vanuit C-quential</button> <span class="hint">Ede Stad · Arnhem Noord · Arnhem Zuid</span></div><div id="voertuigGrid"></div></section>
   <section id="tab-voertuigcontrole" class="hidden"><div id="voertuigcontroleOverzicht"></div></section>
 
   <section id="tab-planning"><div class="planning-wrap" id="planningGrid"></div></section>
@@ -683,7 +683,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 if(supa && window.Foto) Foto.koppel(supa, document);
 if(window.Herlaad && supa) Herlaad.start(supa, { app: 'dagstaat', veilig: function(){ var m = document.getElementById('modalOverlay'); return (!m || m.classList.contains('hidden')) && !(typeof State !== 'undefined' && State && State.opslaanBezig); } });
-const APP_VERSIE = '9 dec 2026 – C-quential proefimport v4';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
+const APP_VERSIE = '9 dec 2026 – C-quential import v5';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
 
 // Pas dit aan zodra bekend is waar PloegCompleet definitief gehost wordt (bijv. een
 // submap naast Dagstaat op dezelfde NAS, of een heel ander adres). Relatief pad
@@ -5952,7 +5952,7 @@ async function haalVerdelingTelling(postId){
   }catch(err){ console.warn('[dagplanning] verdelingtelling kon niet worden opgehaald:', err && err.message); }
   return telling;
 }
-/* ---------- C-quential: lokale roosterimport (Ede Stad, proefversie) ---------- */
+/* ---------- C-quential: lokale roosterimport (alle drie posten) ---------- */
 const CQ_EDE_POSITIES = {
   '300':['TS BV','TS Bevelvoerder','Bevelvoerder'], '301':['TS CH','TS Chauffeur'],
   '302':['MS 1','TS Manschap 1','Manschap 1'], '303':['MS 2','TS Manschap 2','Manschap 2'],
@@ -5966,22 +5966,44 @@ const CQ_EDE_POSITIES = {
   '325':['Corvee'], '326':['Algemene dienst'], '331':['Reserve 2','Res 2']
 };
 const CQ_BRON_LABELS = {'300':'Bevelv.','301':'Chauffeur','302':'Manschap 1','303':'Manschap 2','304':'Manschap 3','305':'Manschap 4','310':'HW B','311':'HW Ch','316':'HV B','317':'HV Ch','320':'FRB ch','321':'FRB m','340':'Inzetleider (Lima)','341':'Plotter (Papa)','342':'Gaspakdrager 1','343':'Gaspakdrager 2','344':'Gaspakdrager 3','345':'Gaspakdrager 4','325':'Corvee','326':'Algemene dienst','331':'Res 2'};
+// Roostercodes uit de gecontroleerde C-quential-pagina's. Geen afleiding op basis van getallen.
+function cqGedeeldePosities(codes){
+  return Object.fromEntries(Object.entries(codes).map(([code,ede])=>[code,CQ_EDE_POSITIES[ede]]));
+}
+function cqGedeeldeLabels(codes){
+  return Object.fromEntries(Object.entries(codes).map(([code,ede])=>[code,CQ_BRON_LABELS[ede]]));
+}
+const CQ_NOORD_CODES={'100':'300','101':'301','102':'302','103':'303','104':'304','105':'305','110':'310','111':'311','112':'316','113':'317','116':'320','117':'321','120':'325','121':'326'};
+const CQ_ZUID_CODES={'200':'300','201':'301','202':'302','203':'303','204':'304','205':'305','210':'310','211':'311','216':'320','217':'321','225':'325','226':'326'};
+const CQ_ROOSTERS={
+  '8':{postId:'post1',naam:'Arnhem Noord',naamPatroon:/^(?:post\s+)?arnhem[\s-]+noord$/i,posities:cqGedeeldePosities(CQ_NOORD_CODES),labels:cqGedeeldeLabels(CQ_NOORD_CODES)},
+  '9':{postId:'post2',naam:'Arnhem Zuid',naamPatroon:/^(?:post\s+)?arnhem[\s-]+zuid$/i,posities:{...cqGedeeldePosities(CQ_ZUID_CODES),'220':['DPL','Duikploegleider'],'221':['Duiker 1'],'222':['Duiker 2'],'223':['Ass DPL','Ass. DPL','Assistent duikploegleider','Ass. duikploegleider']},labels:{...cqGedeeldeLabels(CQ_ZUID_CODES),'220':'Dpl','221':'Duiker 1','222':'Duiker 2','223':'Ass. Dpl'}},
+  '10':{postId:'post3',naam:'Ede Stad',naamPatroon:/^(?:post\s+)?ede[\s-]+stad$/i,posities:CQ_EDE_POSITIES,labels:CQ_BRON_LABELS}
+};
+function cqRooster(id){
+  if(!Object.hasOwn(CQ_ROOSTERS,String(id)))throw Error('Onbekend C-quential-rooster: '+String(id)+'. Alleen 8 (Noord), 9 (Zuid) en 10 (Ede) zijn gekoppeld.');
+  return CQ_ROOSTERS[String(id)];
+}
+function cqDoelPost(rooster){
+  const post=State.config.posten.find(p=>p.id===rooster.postId);
+  if(!post||!rooster.naamPatroon.test(String(post.naam).trim().replace(/\s+/g,' ')))throw Error('Post-ID of naam voor '+rooster.naam+' wijkt af. Controleer de postinstellingen. Niets wordt opgeslagen.');
+  return post.id;
+}
 function cqNaam(s){return String(s||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');}
 function cqMagImporteren(){return ['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk) && State.rol===State.rolWerkelijk && !!State.ingelogdPersoon;}
-function cqEdeNaam(postId='post3'){return /^(?:post\s+)?ede\s+stad$/i.test(String(postNaam(postId)).trim().replace(/\s+/g,' '));}
-function cqContextGoed(){return State.currentPost==='post3' && cqEdeNaam(State.currentPost);}
 function cqParse(tekst){
   if(tekst.length>250000) throw Error('De invoer is te groot. Exporteer één dienst.');
   let d;try{d=JSON.parse(tekst);}catch(e){throw Error('Ongeldige of afgekorte JSON. Gebruik de volledige kopieerknop van de bookmarklet.');}
-  if(!d || String(d.rooster_id)!=='10') throw Error('Deze proef ondersteunt uitsluitend rooster 10 (Ede Stad).');
+  if(!d || typeof d!=='object' || Array.isArray(d)) throw Error('Ongeldige brongegevens.');
+  const rooster=cqRooster(d.rooster_id);
   if(typeof d.datum!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.datum)||fmtKey(parseKey(d.datum))!==d.datum) throw Error('Ongeldige dienstdatum in C-quential.');
-  if(!Array.isArray(d.posities)||!d.posities.length||d.posities.length>2*Object.keys(CQ_EDE_POSITIES).length) throw Error('Ongeldige bronindeling. Niets wordt opgeslagen.');
+  if(!Array.isArray(d.posities)||!d.posities.length||d.posities.length>2*Object.keys(rooster.posities).length) throw Error('Ongeldige bronindeling. Niets wordt opgeslagen.');
   const gezien=new Set(), bronNamen=new Map();
   for(const r of d.posities){
-    if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!Object.hasOwn(CQ_EDE_POSITIES,r.positie_id)) throw Error('Onbekend dagdeel of positie. Import gestopt.');
+    if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!Object.hasOwn(rooster.posities,r.positie_id)) throw Error('Onbekend dagdeel of positie. Import gestopt.');
     const k=r.dagdeel+':'+r.positie_id;
     if(gezien.has(k)) throw Error('Dubbele positie: '+k); gezien.add(k);
-    if(cqNaam(r.functie)!==cqNaam(CQ_BRON_LABELS[r.positie_id])) throw Error('Afwijkende bronfunctie bij positie '+r.positie_id+': '+String(r.functie));
+    if(cqNaam(r.functie)!==cqNaam(rooster.labels[r.positie_id])) throw Error('Afwijkende bronfunctie bij positie '+r.positie_id+': '+String(r.functie));
     if(typeof r.medewerker_id!=='string'||!/^\d+$/.test(r.medewerker_id)||typeof r.naam!=='string'||r.naam.length>200|| (r.medewerker_id==='0'?!!r.naam.trim():!r.naam.trim())) throw Error('Ongeldige medewerker bij '+k);
     if(r.medewerker_id!=='0'){
       if(bronNamen.has(r.medewerker_id)&&bronNamen.get(r.medewerker_id)!==cqNaam(r.naam)) throw Error('Een C-quential-ID heeft meerdere namen.');
@@ -5994,21 +6016,24 @@ function cqParse(tekst){
   return d;
 }
 function cqFunctieMap(postId, bron){
+  const rooster=cqRooster(bron.rooster_id);
+  if(cqDoelPost(rooster)!==postId)throw Error('Bronrooster en doelpost komen niet overeen.');
   const flat=functiesFlatVoorPost(postId), map={}, gebruikt=new Set();
-  for(const [code,aliases] of Object.entries(CQ_EDE_POSITIES)){
+  for(const [code,aliases] of Object.entries(rooster.posities)){
     if(!bron.posities.some(r=>r.positie_id===code)) continue;
     const matches=flat.filter(f=>aliases.some(a=>cqNaam(a)===cqNaam(f.naam)));
-    if(matches.length!==1||gebruikt.has(matches[0].id)||flat.filter(f=>f.id===matches[0].id).length!==1) throw Error('Functie niet eenduidig gekoppeld: '+CQ_BRON_LABELS[code]+' ('+code+'). Controleer de voertuigfuncties in Instellingen.');
+    if(matches.length!==1||gebruikt.has(matches[0].id)||flat.filter(f=>f.id===matches[0].id).length!==1) throw Error('Functie niet eenduidig gekoppeld: '+rooster.labels[code]+' ('+code+'). Controleer de voertuigfuncties in Instellingen.');
     map[code]=matches[0]; gebruikt.add(matches[0].id);
   }
   return map;
 }
 function cqMaakVoorstel(bron, basis, map, wisLeeg, koppelingen){
+  const rooster=cqRooster(bron.rooster_id);
   const dag=JSON.parse(JSON.stringify(basis)), regels=[], fouten=[], meldingen=new Set(), aanwezig=new Map(), gebruikt=new Map();
   const naamVan=id=>{const p=State.personen.find(p=>p.id===id)||(dag.extraPersonen||[]).find(p=>p.personId===id||p.id===id);return id?(p?.naam||String(id)):'— leeg —';};
   for(const deel of ['Dag','Nacht']){
-    const ontbrekend=Object.keys(CQ_EDE_POSITIES).filter(code=>!bron.posities.some(r=>r.dagdeel===deel&&r.positie_id===code));
-    if(ontbrekend.length) meldingen.add(deel+' / niet in bron: '+ontbrekend.map(code=>CQ_BRON_LABELS[code]).join(', ')+'. Bestaande toewijzingen blijven behouden.');
+    const ontbrekend=Object.keys(rooster.posities).filter(code=>!bron.posities.some(r=>r.dagdeel===deel&&r.positie_id===code));
+    if(ontbrekend.length) meldingen.add(deel+' / niet in bron: '+ontbrekend.map(code=>rooster.labels[code]).join(', ')+'. Bestaande toewijzingen blijven behouden.');
   }
   for(const r of bron.posities){
     const deel=r.dagdeel==='Dag'?'dag':'avond', f=map[r.positie_id], oud=dag.voertuigIndeling[deel][f.id]||'';
@@ -6050,7 +6075,7 @@ function openCqImport(){
   if(!cqMagImporteren()){alert('Import alleen beschikbaar voor BV, PCO en beheer.');return;}
   let post=State.currentPost, datum=fmtKey(State.currentDate), key='dag:'+post+':'+datum;
   const box=document.getElementById('modalBox');box.classList.add('wide');
-  box.innerHTML=`<div class="modal-head"><h3>C-quential · voertuigindeling importeren</h3><button class="modal-close" type="button" id="cqSluit">✕</button></div><p id="cqDoel"><strong>Post en datum worden automatisch uit C-quential gekozen.</strong></p><p class="hint">Proefversie Ede Stad. Dagstaat probeert het klembord te lezen. Lukt dat niet, plak dan de volledige JSON (Ctrl+V). Alleen na controle en bevestiging wordt opgeslagen.</p><div class="field"><label for="cqInvoer">Roostergegevens (JSON)</label><textarea id="cqInvoer" rows="5" placeholder="Plak met Ctrl+V"></textarea></div><label style="display:block;font-size:13px;margin:10px 0"><input type="checkbox" id="cqWisLeeg"> Ook bestaande toewijzingen wissen als de bronpositie leeg is</label><div class="modal-actions"><button class="btn primary" type="button" id="cqLees">Controleer import</button></div><div id="cqResultaat" aria-live="polite"></div>`;
+  box.innerHTML=`<div class="modal-head"><h3>C-quential · voertuigindeling importeren</h3><button class="modal-close" type="button" id="cqSluit">✕</button></div><p id="cqDoel"><strong>Post en datum worden automatisch uit C-quential gekozen.</strong></p><p class="hint">Ede Stad, Arnhem Noord en Arnhem Zuid. Dagstaat probeert het klembord te lezen. Lukt dat niet, plak dan de volledige JSON (Ctrl+V). Alleen na controle en bevestiging wordt opgeslagen.</p><div class="field"><label for="cqInvoer">Roostergegevens (JSON)</label><textarea id="cqInvoer" rows="5" placeholder="Plak met Ctrl+V"></textarea></div><label style="display:block;font-size:13px;margin:10px 0"><input type="checkbox" id="cqWisLeeg"> Ook bestaande toewijzingen wissen als de bronpositie leeg is</label><div class="modal-actions"><button class="btn primary" type="button" id="cqLees">Controleer import</button></div><div id="cqResultaat" aria-live="polite"></div>`;
   document.getElementById('modalOverlay').classList.remove('hidden');
   const sluit=box.querySelector('#cqSluit'), invoer=box.querySelector('#cqInvoer'), lees=box.querySelector('#cqLees'), wis=box.querySelector('#cqWisLeeg'), uit=box.querySelector('#cqResultaat');
   let bron=null,basis=null,versie=null, bestaat=false,map=null,voorstel=null,koppelingen=Object.create(null),bezig=false;
@@ -6095,8 +6120,7 @@ function openCqImport(){
   lees.onclick=async()=>{
     if(bezig||!context())return;bezig=true;lees.disabled=true;invoer.disabled=true;wis.disabled=true;sluit.disabled=true;bron=null;voorstel=null;uit.textContent='Actuele dag ophalen…';
     try{
-      const d=cqParse(invoer.value), doelPost='post3', doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
-      if(!cqEdeNaam(doelPost))throw Error('Post-ID of naam Ede Stad wijkt af; import gestopt.');
+      const d=cqParse(invoer.value), doelPost=cqDoelPost(cqRooster(d.rooster_id)), doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
       if(State.opslaanBezig>0)throw Error('Er wordt nog opgeslagen. Controleer de import opnieuw.');
       const f=cqFunctieMap(doelPost,d), r=await sGetDagMetRetry(doelKey);
       if(!context())return;if(!r.ok)throw Error('Dagstaat kon niet betrouwbaar worden opgehaald.');
@@ -6143,7 +6167,7 @@ async function renderVoertuigTab(){
   const cqToegang = cqMagImporteren();
   cqToolbar.classList.toggle('hidden', !cqToegang);
   cqOpen.disabled = !cqToegang;
-  cqToolbar.querySelector('.hint').textContent = 'Proefversie Ede Stad · post en datum automatisch · klembord';
+  cqToolbar.querySelector('.hint').textContent = 'Alle drie posten · post en datum automatisch · klembord';
   cqOpen.onclick=openCqImport;
   const cfg = State.config;
   const wrap = document.getElementById('voertuigGrid');
