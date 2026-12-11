@@ -198,6 +198,8 @@ th.col-smal .th-naam{font-size:11px;}
 .pl-melding{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1d33;border:1px solid #a64fa0;color:#fff;border-radius:8px;padding:10px 16px;font-size:13px;z-index:9999;max-width:90vw;display:none;}
 .cell-kopieer-knop{position:absolute;top:3px;right:3px;width:22px;height:22px;line-height:20px;text-align:center;font-size:13px;font-weight:700;background:#1a1d23;border:1.5px solid var(--lime,#d7e100);border-radius:5px;color:var(--lime,#d7e100);cursor:pointer;opacity:0;transition:opacity .15s;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.4);}
 .cell-wrap:hover .cell-kopieer-knop{opacity:1;}
+.cell-wis-knop{right:28px;border-color:#ff7a70;color:#ff7a70;}
+.cell-wis-knop:hover{background:#ff7a70;color:#14181f;}
 .cell-kopieer-knop:hover{background:var(--lime,#d7e100);color:#14181f;}
 .cell-type{background:none;border:none;border-bottom:1px solid var(--border-soft);color:var(--text-dim);font-size:10px;padding:4px 6px;width:100%;}
 .cell-tekst{background:none;border:none;color:var(--text);font-size:12px;padding:6px;width:100%;font-family:var(--font-body);}
@@ -3451,6 +3453,7 @@ function buildPlanningPanelHTML(postId, dagData){
             <div class="cell-wrap" style="background:${bg};color:${fg};border-left-color:${t?t.kleur:'var(--border-soft)'}">
               <span class="cell-grip" draggable="true" title="Slepen naar een andere cel (Alt = kopiëren)">⠿</span>
               <input type="text" class="cell-tekst" data-post="${postId}" data-person="${r.rowId}" data-blok="${b.id}" data-typeid="${cel.typeId||''}" list="dlWerkzaamheden" autocomplete="off" placeholder="werkzaamheid of activiteit…" value="${esc(weergaveTekst)}" style="color:${fg};">
+              <button type="button" class="cell-kopieer-knop cell-wis-knop" data-pl="wisCel" data-person="${r.rowId}" data-blok="${b.id}" title="Cel leegmaken (Delete)">✕</button>
               <button type="button" class="cell-kopieer-knop" data-action="kopieerCelNaarBeneden" data-post="${postId}" data-person="${r.rowId}" data-blok="${b.id}" title="Kopieer deze waarde naar alle rijen hieronder in deze kolom">⬇</button>
               <span class="fill-handle" title="Sleep omlaag of opzij om door te vullen"></span>
             </div>
@@ -7845,8 +7848,10 @@ function plExterneMatrix(txt){
 // ----- koppelen van de gebeurtenissen (eenmalig) -----
 (function plInit(){
   const d = document;
+  d.addEventListener('input', e=>{ if(e.target.classList && e.target.classList.contains('cell-tekst')) PL.getypt=true; });
   d.addEventListener('focusin', e=>{
     const t=e.target; if(!(t.classList && t.classList.contains('cell-tekst'))) return;
+    PL.getypt=false;
     if(PL._shift){ PL._shift=false; return; }
     PL.sel={anker:{p:t.dataset.person,b:t.dataset.blok}, eind:{p:t.dataset.person,b:t.dataset.blok}}; plPasSelectie();
   });
@@ -7914,7 +7919,9 @@ function plExterneMatrix(txt){
       e.preventDefault(); plUndo(); return;
     }
     if((e.key==='Delete'||e.key==='Backspace') && plActief()){
-      const rc=plRect(); if(!rc || rc.cellen.length<2) return;
+      const rc=plRect(); if(!rc) return;
+      // één cel: Delete maakt hem leeg zolang je nog niet aan het typen bent (Backspace blijft gewoon letters wissen)
+      if(rc.cellen.length<2 && !(e.key==='Delete' && !PL.getypt && a && a.classList && a.classList.contains('cell-tekst') && a.selectionStart===a.selectionEnd)) return;
       e.preventDefault();
       plZet(rc.cellen.map(c=>({p:c.p,b:c.b,cel:{tekst:'',typeId:''},forceer:true})), 'Cellen leeggemaakt');
     }
@@ -7923,6 +7930,7 @@ function plExterneMatrix(txt){
   d.addEventListener('click', e=>{
     const b=e.target.closest && e.target.closest('[data-pl]'); if(!b) return;
     const act=b.dataset.pl;
+    if(act==='wisCel'){ plZet([{p:b.dataset.person,b:b.dataset.blok,cel:{tekst:'',typeId:''},forceer:true}],'Cel leeggemaakt'); return; }
     if(act==='undo') plUndo();
     else if(act==='mcGedaan'){ b.disabled=true; plMcGedaan(b.dataset.key).finally(()=>{ b.disabled=false; }); }
     else if(act==='plaatsAlle'){ b.disabled=true; plPlaatsAlle().finally(()=>{ b.disabled=false; }); }
