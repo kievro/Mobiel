@@ -252,12 +252,15 @@ function odBouwWerkdocumentAoa(inv){
     var leiding = o.leiding_tekst || (o.oefenleiders||[]).map(function(x){ return x && x.naam; }).filter(Boolean).join(', ');
     var item = {thema:code, onderwerp:o.welke_oefening||'', leiding:leiding, aanvragen:o.materiaal_aanvragen||[], bijz:o.bijzonderheden||''};
     var d = odSleutelDelen(o.bron_sleutel);
-    (d ? metSleutel : zonder).push({o:o, item:item, d:d, piket: d ? d.piket : odPiketLetter(ploeg)});
+    var piket = ploeg ? odPiketLetter(ploeg) : (d ? d.piket : '');   // altijd de huidige ploeg (de oefening kan verplaatst zijn)
+    if(o.volgorde){ d = {piket:piket, regel:1, slot:o.volgorde}; }     // handmatig gekozen plek gaat voor de plek uit het document
+    (d ? metSleutel : zonder).push({o:o, item:item, d:d, piket:piket});
   });
   (inv.duik||[]).forEach(function(o){
     var item = {thema:o.thema_code||'duik', onderwerp:o.omschrijving||'', leiding:o.leiding_tekst||'', aanvragen:o.materiaal_aanvragen||[], bijz:''};
-    var d = odSleutelDelen(o.bron_sleutel);
-    (d ? metSleutel : zonder).push({o:o, item:item, d:d, piket: d ? d.piket : ''});
+    var d = odSleutelDelen(o.bron_sleutel), piket = d ? d.piket : '';
+    if(o.volgorde){ d = {piket:piket, regel:1, slot:o.volgorde}; }
+    (d ? metSleutel : zonder).push({o:o, item:item, d:d, piket:piket});
   });
   var postVan = function(o){ return o.post_id; };
   metSleutel.forEach(function(x){ plaats(groep(x.o.datum, postVan(x.o), x.piket), x.item, x.d); });
@@ -340,6 +343,7 @@ window.odMateriaalSoort = odMateriaalSoort;
 window.parseOefenplanningDocument = parseOefenplanningDocument;
 window.vergelijkOefenplanningDocument = vergelijkOefenplanningDocument;
 window.odBouwWerkdocumentAoa = odBouwWerkdocumentAoa;
+window.odSleutelDelen = odSleutelDelen;
 window.odExporteerXlsx = odExporteerXlsx;
 window.odPostKort = odPostKort;
 window.odPiketLetter = odPiketLetter;
