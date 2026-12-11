@@ -114,6 +114,17 @@
   table.ot tr.ploegdag td.vast{background:rgba(76,155,224,.07);}
   table.ot td.vast .tag{display:inline-block;font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-left:4px;}
   table.ot tr.vandaag td.vast{box-shadow:inset 3px 0 0 var(--lime);}
+  .tl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-muted);}
+  table.tellingtab{border-collapse:collapse;width:100%;font-size:13px;}
+  table.tellingtab th{background:var(--surface-2);color:var(--text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:7px 8px;text-align:left;position:sticky;top:0;z-index:1;}
+  table.tellingtab td{border-bottom:1px solid var(--border);padding:5px 8px;vertical-align:top;}
+  table.tellingtab td small{display:block;color:var(--text-muted);font-size:11px;}
+  table.tellingtab td.tnum{text-align:center;white-space:nowrap;}
+  table.tellingtab td.tcode{font-weight:700;white-space:nowrap;}
+  table.tellingtab td.tg{color:#5bd18a;} table.tellingtab td.ta{color:#f0a93a;} table.tellingtab td.tr{color:#ff7a70;}
+  table.tellingtab td.tklik{cursor:pointer;font-weight:700;} table.tellingtab td.tklik:hover{background:rgba(215,225,0,.12);}
+  table.tellingtab tr.tgroep td{background:var(--surface-2);font-weight:700;font-size:12px;color:var(--text-muted);}
+  .tsub{font-size:12px;font-weight:400;color:var(--text-muted);}
   .tabelhint{font-size:12.5px;color:var(--text-muted);margin:0 0 8px;}
   @media (max-width:760px){ .oef{grid-template-columns:1fr;} #app{padding:14px 12px 60px;} }
 </style>
@@ -157,7 +168,7 @@
   </div>
   <div id="wachtrijMelding"></div>
   <div class="toolbar" id="filters"></div>
-  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><div class="weergave" id="weergave"><button data-w="lijst">Lijst</button><button data-w="tabel">Tabel</button></div><div class="teller" id="teller" style="margin:0"></div></div>
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><div class="weergave" id="weergave"><button data-w="lijst">Lijst</button><button data-w="tabel">Tabel</button><button data-w="tellingen">Tellingen</button></div><div class="teller" id="teller" style="margin:0"></div></div>
   <div class="tabelopties hidden" id="tabelOpties"><label><input type="checkbox" id="oJaar"> Alle dagen tonen (jaarplanning)</label><label><input type="checkbox" id="oZondag"> Zondag verbergen</label><label><input type="checkbox" id="oSpiegel"> Ploegdag-ploeg tonen (de ploeg tegenover de dienstploeg)</label></div>
   <div class="tabelhint hidden" id="tabelHint"></div>
   <div id="inhoud"></div>
@@ -178,7 +189,8 @@
   var DAGNAMEN = ["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","zaterdag"];
 
   var S = { ik:null, ikNaam:"", rol:null, mag:false, oef:[], duik:[], themas:[], themaInfo:{}, posten:[], ploegen:[],
-            undo:[], weergave:(function(){ try{ return localStorage.getItem("oef-weergave")==="tabel"?"tabel":"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
+            undo:[], catalogus:null, catMeta:null, tel:{post:"",jaar:2027,open:false},
+            weergave:(function(){ try{ var w=localStorage.getItem("oef-weergave"); return (w==="tabel"||w==="tellingen")?w:"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
             ankers:[], override:{}, rotatieOk:false,
             f:{ periode:"12m", jaarplan:true, zondag:true, spiegel:true, van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
@@ -272,8 +284,23 @@
     S.posten.sort(function(a,b){ return (volg[odPostKort(a.naam)]||9)-(volg[odPostKort(b.naam)]||9) || a.naam.localeCompare(b.naam); });
     S.ploegen.sort(function(a,b){ return String(a.naam).localeCompare(String(b.naam)); });
     try{ var pr=await supa.from("oefeningen").select("volgorde").limit(1); S.heeftVolgorde=!pr.error; }catch(e){ S.heeftVolgorde=false; }
+    await laadCatalogus();
     await laadRotatie();
     await laadWachtrij();
+  }
+  async function laadCatalogus(){
+    S.catalogus=null; S.catMeta=null;
+    try{
+      var all=[];
+      for(var van=0; van<10000; van+=1000){
+        var r=await supa.from("oefen_catalogus").select("*").order("volgorde").range(van,van+999);
+        if(r.error){ all=null; break; }
+        all=all.concat(r.data||[]); if(!r.data||r.data.length<1000) break;
+      }
+      S.catalogus=all;
+      var m=await supa.from("kv_store").select("value").eq("key","oefen-catalogus-meta").maybeSingle();
+      S.catMeta=(m&&m.data&&m.data.value)||null;
+    }catch(e){ S.catalogus=null; console.warn("catalogus niet gelezen",e); }
   }
   // ---------- dienstrooster (ankerpunt uit de instellingen van Dagstaat) ----------
   async function laadRotatie(){
@@ -384,6 +411,10 @@
   function render(){
     document.querySelectorAll("#weergave button").forEach(function(b){ b.classList.toggle("aan", b.dataset.w===S.weergave); });
     var hint=document.getElementById("tabelHint");
+    if(S.weergave==="tellingen"){
+      hint.classList.add("hidden"); document.getElementById("tabelOpties").classList.add("hidden");
+      return renderTellingen();
+    }
     if(S.weergave==="tabel"){
       hint.classList.remove("hidden");
       var oo=document.getElementById("tabelOpties"); oo.classList.toggle("hidden", !S.rotatieOk);
@@ -719,6 +750,72 @@
     };
   }
 
+
+  // ---------- tellingen: wat moet er per piket gepland worden en wat staat er al ----------
+  function nrm(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
+  function themaVoorCode(tc){ var t=S.themas.filter(function(x){ return x.code && String(x.code).toLowerCase()===String(tc||"").toLowerCase(); })[0]; return t?t.naam:""; }
+  function tellingBereken(postId, jaar){
+    var cat=(S.catalogus||[]).filter(function(c){ return c.post_id===postId && Number(c.jaar)===Number(jaar); }).sort(function(a,b){ return a.volgorde-b.volgorde; });
+    var perKey={}; cat.forEach(function(c){ c.key=nrm(c.onderwerp); c.gepland={A:0,B:0,C:0,D:0}; (perKey[c.key]=perKey[c.key]||[]).push(c); });
+    var niet={}, onbekendPiket=0;
+    eenheden().filter(function(e){ return e.soort==="ploeg" && e.postId===postId && String(e.datum).slice(0,4)===String(jaar); }).forEach(function(e){
+      var l=piketVan(e); var lijst=perKey[nrm(e.onderwerp)];
+      if(!lijst){ var k=(e.themaNaam||"")+" — "+(e.onderwerp||""); (niet[k]=niet[k]||{A:0,B:0,C:0,D:0,x:0, code:e.code||""}); if(niet[k][l]!==undefined) niet[k][l]++; else niet[k].x++; return; }
+      if(!"ABCD".includes(l||"?")){ onbekendPiket++; return; }
+      var t=lijst.filter(function(c){ return c.gepland[l] < c.aantal; })[0] || lijst[lijst.length-1];
+      t.gepland[l]++;
+    });
+    var som={bodig:0, A:0,B:0,C:0,D:0, rest:{A:0,B:0,C:0,D:0}};
+    cat.forEach(function(c){ som.bodig+=c.aantal; "ABCD".split("").forEach(function(l){ som[l]+=Math.min(c.gepland[l],c.aantal); som.rest[l]+=Math.max(0,c.aantal-c.gepland[l]); }); });
+    return {cat:cat, niet:niet, som:som, onbekendPiket:onbekendPiket};
+  }
+  function renderTellingen(){
+    var el=document.getElementById("inhoud"); document.getElementById("teller").textContent="";
+    if(S.catalogus===null){ el.innerHTML='<div class="leeg">De catalogus is nog niet in de database. Voer <b>sql-oefeningen/2-catalogus.sql</b> uit in de SQL Editor van Supabase en ververs deze pagina.</div>'; return; }
+    var posten=S.posten.filter(function(p){ return S.catalogus.some(function(c){ return c.post_id===p.id; }); });
+    if(!posten.length){ el.innerHTML='<div class="leeg">De catalogus is leeg.</div>'; return; }
+    if(!S.tel.post || !posten.some(function(p){return p.id===S.tel.post;})) S.tel.post=(S.f.post && posten.some(function(p){return p.id===S.f.post;})) ? S.f.post : posten[0].id;
+    var jaren=[]; S.catalogus.forEach(function(c){ if(jaren.indexOf(Number(c.jaar))<0) jaren.push(Number(c.jaar)); });
+    if(jaren.indexOf(Number(S.tel.jaar))<0) S.tel.jaar=jaren[0];
+    var d=tellingBereken(S.tel.post, S.tel.jaar), meta=(S.catMeta||{}), mp=meta[S.tel.post]||null, m=S.tel.open;
+    var kop='<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">'
+      +'<label class="tl">Post<select id="tPost">'+posten.map(function(p){ return '<option value="'+esc(p.id)+'"'+(p.id===S.tel.post?" selected":"")+'>'+esc(p.naam)+'</option>'; }).join("")+'</select></label>'
+      +'<label class="tl">Jaar<select id="tJaar">'+jaren.map(function(j){ return '<option'+(j===Number(S.tel.jaar)?" selected":"")+'>'+j+'</option>'; }).join("")+'</select></label>'
+      +'<label class="tl" style="flex-direction:row;gap:6px;align-items:center;"><input type="checkbox" id="tOpen"'+(m?" checked":"")+'> Alleen wat nog te plannen is</label></div>';
+    function cel(v,tot){ return '<td class="tnum">'+v+'</td>'; }
+    var L="ABCD".split("");
+    var samen='<table class="tellingtab"><thead><tr><th></th>'+L.map(function(l){return '<th>Piket '+l+'</th>';}).join("")+'</tr></thead><tbody>'
+      +'<tr><td>Beschikbare oefenblokken (werkdocument)</td>'+L.map(function(l){ return cel(meta.beschikbaar&&meta.beschikbaar[l]!=null?meta.beschikbaar[l]:"—"); }).join("")+'</tr>'
+      +'<tr><td>Benodigd volgens werkdocument (na gelijktijdige oefeningen)</td>'+L.map(function(l){ return cel(mp?mp.benodigd:"—"); }).join("")+'</tr>'
+      +'<tr><td>Ruimte volgens werkdocument</td>'+L.map(function(l){ var v=mp&&mp.ruimte?mp.ruimte[l]:null; return '<td class="tnum '+(v!=null&&v<0?"tr":"tg")+'">'+(v==null?"—":(v>0?"+":"")+Math.round(v))+'</td>'; }).join("")+'</tr>'
+      +'<tr><td><b>Te plannen uit de catalogus</b></td>'+L.map(function(){ return cel("<b>"+d.som.bodig+"</b>"); }).join("")+'</tr>'
+      +'<tr><td><b>Al gepland</b> (gevonden in de catalogus)</td>'+L.map(function(l){ return cel("<b>"+d.som[l]+"</b>"); }).join("")+'</tr>'
+      +'<tr><td><b>Nog te plannen</b></td>'+L.map(function(l){ var r=d.som.rest[l]; return '<td class="tnum '+(r? "ta":"tg")+'"><b>'+r+'</b></td>'; }).join("")+'</tr>'
+      +'</tbody></table>';
+    var rijen="", vorigeGroep="";
+    d.cat.forEach(function(c){
+      var klaar=L.every(function(l){ return c.gepland[l]>=c.aantal; });
+      if(S.tel.open && klaar) return;
+      var groep=String(c.thema_code||c.code).split(" ")[0];
+      if(groep!==vorigeGroep){ vorigeGroep=groep; rijen+='<tr class="tgroep"><td colspan="'+(3+L.length)+'">'+esc(groep)+'</td></tr>'; }
+      rijen+='<tr><td class="tcode">'+esc(c.code)+'</td><td>'+esc(c.onderwerp)+'<small>'+esc([c.vorm,c.uitwerking?("door "+c.uitwerking):""].filter(Boolean).join(" · "))+'</small></td><td class="tnum">'+c.aantal+'×</td>'
+        +L.map(function(l){ var g=c.gepland[l], kl=g>=c.aantal?"tg":(g>0?"ta":"tr"); return '<td class="tnum tklik '+kl+'" data-cat="'+c.id+'" data-piket="'+l+'" title="'+(S.mag?"Klik om een oefening voor piket "+l+" aan te maken":"")+'">'+g+' / '+c.aantal+'</td>'; }).join("")+'</tr>';
+    });
+    var nietRijen=Object.keys(d.niet).sort().map(function(k){ var n=d.niet[k]; return '<tr><td>'+esc(k)+'</td>'+L.map(function(l){ return '<td class="tnum">'+(n[l]||"")+'</td>'; }).join("")+'</tr>'; }).join("");
+    el.innerHTML=kop+'<div class="tabel-wrap" style="max-height:none;padding:10px">'+samen+'</div>'
+      +'<h3 style="margin:16px 0 6px">Per oefening uit de catalogus <span class="tsub">gepland / nodig per piket in '+esc(S.tel.jaar)+'</span></h3>'
+      +'<div class="tabel-wrap" style="max-height:70vh"><table class="tellingtab tdetail"><thead><tr><th>Code</th><th>Onderwerp</th><th>Per piket</th>'+L.map(function(l){return '<th>'+l+'</th>';}).join("")+'</tr></thead><tbody>'+(rijen||'<tr><td colspan="8" style="padding:14px">Alles uit de catalogus is gepland.</td></tr>')+'</tbody></table></div>'
+      +(nietRijen?'<h3 style="margin:16px 0 6px">Gepland, maar niet in de catalogus <span class="tsub">(oefendagen, rijtrainingen, zwembad, duikoefeningen met eigen naam, …)</span></h3><div class="tabel-wrap" style="max-height:none"><table class="tellingtab"><thead><tr><th>Oefening</th>'+L.map(function(l){return '<th>'+l+'</th>';}).join("")+'</tr></thead><tbody>'+nietRijen+'</tbody></table></div>':"")
+      +'<div class="tabelhint" style="margin-top:8px">De telling kijkt naar het onderwerp van de oefening en de ploegletter van de oefening. Staat een onderwerp niet exact zo in de catalogus, dan telt hij onder "niet in de catalogus". Ploeg-oefeningen van de gekozen post in het gekozen jaar worden meegeteld.</div>';
+    document.getElementById("tPost").onchange=function(){ S.tel.post=this.value; renderTellingen(); };
+    document.getElementById("tJaar").onchange=function(){ S.tel.jaar=Number(this.value); renderTellingen(); };
+    document.getElementById("tOpen").onchange=function(){ S.tel.open=this.checked; renderTellingen(); };
+    if(S.mag) el.querySelectorAll("td.tklik").forEach(function(td){ td.addEventListener("click",function(){
+      var c=S.catalogus.filter(function(x){ return String(x.id)===td.dataset.cat; })[0]; if(!c) return;
+      var pl=S.ploegen.filter(function(p){ return p.post_id===c.post_id && new RegExp("\\s"+td.dataset.piket+"$","i").test(p.naam); })[0];
+      formulier(null,{datum:"", postId:c.post_id, ploegId:pl?pl.id:null, soort:"ploeg", catalogus:c, label:"Uit de catalogus: "+c.code+" — "+c.onderwerp+" · piket "+td.dataset.piket+" · kies een datum"});
+    }); });
+  }
   // ---------- logboek (zelfde logboek als Dagstaat) ----------
   async function addLog(message, postId){
     try{
@@ -813,11 +910,12 @@
       +'<div class="rij2"><div class="veld"><label>Datum</label><input type="date" id="fmDatum" value="'+esc(e?e.datum:(voor?voor.datum:sleutelVan(new Date())))+'"></div>'
       +'<div class="veld"><label>Post</label><select id="fmPost">'+S.posten.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===postId?" selected":"")+'>'+esc(p.naam)+'</option>';}).join("")+'</select></div></div>'
       +'<div id="fmPloegBlok" class="veld"><label>Ploeg</label><select id="fmPloeg">'+ploegOpties(postId, e?e.ploegId:(voor?voor.ploegId:null))+'</select></div>'
-      +'<div class="veld"><label>Thema</label><select id="fmThema">'+themaOpties(soort, e?(soort==="duik"?e.code:e.themaNaam):"")+'</select></div>'
-      +'<div class="veld"><label id="fmOnderwerpLabel">Onderwerp</label><input type="text" id="fmOnderwerp" value="'+esc(e?e.onderwerp:"")+'"></div>'
+      +(!e&&S.catalogus&&S.catalogus.length?'<div class="veld" id="fmCatBlok"><label>Uit de catalogus (vult thema, onderwerp en leiding in)</label><select id="fmCat"></select></div>':'')
+      +'<div class="veld"><label>Thema</label><select id="fmThema">'+themaOpties(soort, e?(soort==="duik"?e.code:e.themaNaam):(voor&&voor.catalogus?themaVoorCode(voor.catalogus.thema_code):""))+'</select></div>'
+      +'<div class="veld"><label id="fmOnderwerpLabel">Onderwerp</label><input type="text" id="fmOnderwerp" value="'+esc(e?e.onderwerp:(voor&&voor.catalogus?voor.catalogus.onderwerp:""))+'"></div>'
       +'<div id="fmCodesBlok" class="veld hidden"><label>Duikcodes (gescheiden door komma’s)</label><input type="text" id="fmCodes" placeholder="BRW-BWD.01, BRW-BWD.02" value="'+esc(e&&e.codes?e.codes.join(", "):"")+'"></div>'
-      +'<div class="veld"><label>Oefenleider / instructeur</label><input type="text" id="fmLeiding" value="'+esc(e?e.leiding:"")+'"></div>'
-      +'<div id="fmBijzBlok" class="veld"><label>Bijzonderheden</label><textarea id="fmBijz">'+esc(e?e.bijz:"")+'</textarea></div>'
+      +'<div class="veld"><label>Oefenleider / instructeur</label><input type="text" id="fmLeiding" value="'+esc(e?e.leiding:(voor&&voor.catalogus&&voor.catalogus.uitwerking?voor.catalogus.uitwerking:""))+'"></div>'
+      +'<div id="fmBijzBlok" class="veld"><label>Bijzonderheden</label><textarea id="fmBijz">'+esc(e?e.bijz:(voor&&voor.catalogus&&voor.catalogus.materiaal?"Materiaal: "+voor.catalogus.materiaal:""))+'</textarea></div>'
       +'<div class="hint" id="fmHint"></div>'
       +'<div class="modal-knoppen"><button class="btn" id="fmAnnuleer">Annuleren</button><button class="btn btn-primary" id="fmOpslaan">Opslaan</button></div></div></div>';
     document.getElementById("modalHouder").innerHTML=h;
@@ -827,10 +925,27 @@
       document.getElementById("fmBijzBlok").classList.toggle("hidden", s==="duik");
       document.getElementById("fmCodesBlok").classList.toggle("hidden", s!=="duik");
       document.getElementById("fmOnderwerpLabel").textContent = s==="duik" ? "Omschrijving" : "Onderwerp";
-      if(!e){ document.getElementById("fmThema").innerHTML=themaOpties(s,""); }
+      if(!e){ document.getElementById("fmThema").innerHTML=themaOpties(s,(s==="ploeg"&&voor&&voor.catalogus)?themaVoorCode(voor.catalogus.thema_code):""); }
       document.getElementById("fmHint").textContent = s==="duik" ? "Deelnemers en het afvinken als uitgevoerd regel je in Dagstaat bij Duikplanning." : "Een nieuwe of verplaatste ploegoefening met standaard tijdblokken wordt in Dagstaat in de dagplanning gezet (Oefenrooster → Nu plaatsen).";
     }
-    if(!e) document.getElementById("fmSoort").addEventListener("change", pasSoortToe);
+    if(!e) document.getElementById("fmSoort").addEventListener("change", function(){ pasSoortToe(); var cb=document.getElementById("fmCatBlok"); if(cb) cb.classList.toggle("hidden", this.value==="duik"); });
+    (function catalogusKeuze(){
+      var sel=document.getElementById("fmCat"); if(!sel) return;
+      function vul(){
+        var post=document.getElementById("fmPost").value, huidig=sel.value;
+        var lijst=S.catalogus.filter(function(c){ return c.post_id===post; });
+        sel.innerHTML='<option value="">— niet uit de catalogus —</option>'+lijst.map(function(c){ return '<option value="'+c.id+'"'+((voor&&voor.catalogus&&voor.catalogus.id===c.id&&!huidig)||String(c.id)===huidig?" selected":"")+'>'+esc(c.code+" — "+c.onderwerp)+'</option>'; }).join("");
+      }
+      vul();
+      sel.addEventListener("change",function(){
+        var c=S.catalogus.filter(function(x){ return String(x.id)===sel.value; })[0]; if(!c) return;
+        var t=themaVoorCode(c.thema_code); if(t) document.getElementById("fmThema").value=t;
+        document.getElementById("fmOnderwerp").value=c.onderwerp;
+        if(c.uitwerking) document.getElementById("fmLeiding").value=c.uitwerking;
+        if(c.materiaal && !document.getElementById("fmBijz").value) document.getElementById("fmBijz").value="Materiaal: "+c.materiaal;
+      });
+      document.getElementById("fmPost").addEventListener("change", vul);
+    })();
     document.getElementById("fmPost").addEventListener("change", function(){ document.getElementById("fmPloeg").innerHTML=ploegOpties(this.value,""); });
     if(!e && voor && voor.soort){ document.getElementById("fmSoort").value=voor.soort; }
     pasSoortToe();
