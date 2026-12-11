@@ -328,7 +328,7 @@
   }
   async function laadEnRender(){
     if(!document.getElementById("inhoud")) return;
-    if(state.sheetOpen) return;   // niet midden in het typen verversen
+    if(state.sheetOpen && !pr.actief) return;   // niet midden in het typen verversen (tijdens de presentatie wel stil verversen)
     var p=postId(), d=sleutel(state.datum);
     var inh=document.getElementById("inhoud");
     if(!state.data) inh.innerHTML='<div class="leeg" style="padding:20px;text-align:center;">Bezig met laden…</div>';
@@ -354,7 +354,9 @@
       veilig(function(){var keys=Object.keys(POST_NAMEN).filter(function(k){return k!==p;}).map(function(k){return "dag:"+k+":"+d;});return keys.length?sbSelect("kv_store?key=in.("+keys.join(",")+")&select=key,value"):Promise.resolve([]);},[]),
       veilig(function(){return laadKomendeOefeningen(p,d);},[])
     ]);
-    if(p!==postId() || d!==sleutel(state.datum) || state.sheetOpen) return;
+    if(p!==postId() || d!==sleutel(state.datum) || (state.sheetOpen && !pr.actief)) return;
+    // Tijdens de presentatie: bij een mislukte ophaalronde blijven de huidige gegevens staan.
+    if(pr.actief && R.some(function(r){ return !r.ok; })) return;
     if(R[9].ok && !state.personen.length) state.personen = R[9].data;
     var mij = state.personen.filter(function(x){return x.id===state.ik;})[0];
     state.mijnPloeg = mij ? mij.ploeg_id : null;
@@ -366,6 +368,7 @@
     if(state.archiefOpen){ try{ state.archief = await laadArchief(); }catch(e){ state.archief=[]; } }
     render();
     document.getElementById("footerNote").textContent = "Bijgewerkt " + new Date().toLocaleTimeString("nl-NL",{hour:"2-digit",minute:"2-digit"});
+    if(pr.actief) prVernieuw();
   }
 
   async function laadVoertuigMeldingen(p){
@@ -784,6 +787,21 @@
     prPasIn();
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(prPasIn);
   }
+  // Stil verversen tijdens de presentatie: zelfde dia blijft staan, alleen als er echt iets
+  // veranderd is wordt de dia opnieuw getekend (scrollstand blijft behouden).
+  function prVernieuw(){
+    if(!pr.actief || !state.data) return;
+    var oud=pr.dias[pr.index], nieuw=prMaakDias(), idx=-1;
+    for(var i=0;i<nieuw.length;i++){ if(nieuw[i].titel===oud.titel){ idx=i; break; } }
+    if(idx<0) idx=Math.min(pr.index,nieuw.length-1);
+    var gelijk = nieuw.length===pr.dias.length && idx===pr.index && pr.dias.every(function(d,k){ return d.titel===nieuw[k].titel && d.sub===nieuw[k].sub && d.html===nieuw[k].html; });
+    pr.tijd=(state.geladenTijd||new Date()).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+    pr.context=(POST_NAMEN[postId()]||postId())+' · '+state.datum.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
+    if(gelijk){ prPasIn(); return; }
+    var b=document.getElementById('prInhoud'), scroll=b?b.scrollTop:0, zelfde=nieuw[idx]&&oud&&nieuw[idx].titel===oud.titel;
+    pr.dias=nieuw; pr.index=idx; prTeken();
+    if(zelfde){ var n=document.getElementById('prInhoud'); if(n) n.scrollTop=scroll; }
+  }
   function prStap(delta){var i=Math.max(0,Math.min(pr.dias.length-1,pr.index+delta));if(i!==pr.index){pr.index=i;prTeken();}}
   function prStart(){
     if(!magSchrijven() || !state.data || state.sheetOpen || state.geladenContext!==postId()+':'+sleutel(state.datum)){toast('Wacht tot de gegevens van deze dienst zijn geladen.');return;}
@@ -822,7 +840,7 @@
     document.getElementById("btnVandaag").addEventListener("click", function(){ state.datum=startVanDag(new Date()); laadEnRender(); });
     supa.rpc("get_rol",{p_persoon_id:state.ik}).then(function(r){ if(r && r.data){ state.rol=r.data; if(!magSchrijven()){ document.getElementById("app").innerHTML='<div style="padding:30px 10px;text-align:center"><p>De dienstbriefing is alleen voor bevelvoerders en ploegcommandanten.</p><a class="link" href="./webindex.html">‹ Terug naar de hub</a></div>'; return; } document.getElementById("presentatieStart").classList.remove("hidden"); if(state.data) render(); } });
     laadEnRender();
-    setInterval(laadEnRender, 120000);
+    setInterval(laadEnRender, 60000);
   }
 
   // ---------- login (zelfde pincode en dezelfde sessie als de hub) ----------
