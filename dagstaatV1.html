@@ -173,6 +173,29 @@ th.col-smal .th-naam{font-size:11px;}
 .voertuig-sectie{margin-bottom:26px;}
 .voertuig-sectie-titel{font-family:var(--font-display);font-size:15px;margin-bottom:10px;}
 .cell-wrap{border-left:3px solid var(--border-soft);display:flex;flex-direction:column;min-width:150px;height:100%;position:relative;}
+
+/* planning: oefeningen-balk, selectie, slepen, vulgreep */
+.pl-bar{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:0 0 10px;}
+.pl-bar-kop{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;}
+.pl-bar-kop b{font-family:var(--font-display);font-size:14px;}
+.pl-bar select{width:auto;font-size:12px;padding:4px 6px;}
+.pl-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+.pl-oef{background:var(--surface-2);border:1px solid var(--border);border-left:5px solid var(--lime,#d7e100);border-radius:8px;padding:6px 10px;cursor:grab;font-size:12.5px;line-height:1.35;max-width:340px;}
+.pl-oef .pl-code{font-size:10.5px;font-weight:700;background:var(--bg,#12161b);border:1px solid var(--border);border-radius:8px;padding:0 6px;margin-right:4px;}
+.pl-oef small{display:block;color:var(--text-dim);font-size:11px;}
+.pl-oef .pl-status{font-size:11px;font-weight:600;}
+.pl-oef .pl-ok{color:#5bd18a;} .pl-oef .pl-nog{color:#f0a93a;}
+.pl-oef button{margin-top:4px;}
+.pl-hint{font-size:11.5px;color:var(--text-dim);margin-top:6px;}
+.cell-wrap.pl-sel{outline:2px solid var(--lime,#d7e100);outline-offset:-2px;}
+.cell-wrap.pl-fill{outline:2px dashed var(--lime,#d7e100);outline-offset:-2px;}
+.pl-drop{outline:2px dashed var(--lime,#d7e100) !important;outline-offset:-3px;background:rgba(215,225,0,.12);}
+.cell-grip{position:absolute;left:0;top:0;bottom:0;width:11px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-faint);cursor:grab;opacity:0;user-select:none;}
+.cell-wrap:hover .cell-grip{opacity:.8;}
+.cell-wrap .cell-tekst{padding-left:12px;}
+.fill-handle{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;background:var(--lime,#d7e100);border:1px solid #14181f;cursor:crosshair;opacity:0;z-index:2;}
+.cell-wrap:hover .fill-handle,.cell-wrap:focus-within .fill-handle,.cell-wrap.pl-sel .fill-handle{opacity:1;}
+.pl-melding{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a1d33;border:1px solid #a64fa0;color:#fff;border-radius:8px;padding:10px 16px;font-size:13px;z-index:9999;max-width:90vw;display:none;}
 .cell-kopieer-knop{position:absolute;top:3px;right:3px;width:22px;height:22px;line-height:20px;text-align:center;font-size:13px;font-weight:700;background:#1a1d23;border:1.5px solid var(--lime,#d7e100);border-radius:5px;color:var(--lime,#d7e100);cursor:pointer;opacity:0;transition:opacity .15s;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.4);}
 .cell-wrap:hover .cell-kopieer-knop{opacity:1;}
 .cell-kopieer-knop:hover{background:var(--lime,#d7e100);color:#14181f;}
@@ -3397,7 +3420,7 @@ function buildPlanningPanelHTML(postId, dagData){
         let activeNow=false;
         if(isToday){ activeNow = eind>start ? (nowMin>=start&&nowMin<eind) : (nowMin>=start||nowMin<eind); }
         const smal = b.id==='briefing' ? ' col-smal' : '';
-        return `<th class="${activeNow?'col-active':''}${smal}"><div class="th-naam">${esc(b.naam)}</div><div class="th-tijd">${esc(b.start)}–${esc(b.eind)}</div></th>`;
+        return `<th data-blok="${b.id}" class="${activeNow?'col-active':''}${smal}"><div class="th-naam">${esc(b.naam)}</div><div class="th-tijd">${esc(b.start)}–${esc(b.eind)}</div></th>`;
       }).join('');
       const eldersKaart = eldersIngezet(dagData);
       const rows = sorteerOpVoertuigIndeling(rijen, dagData, postId).map(r=>{
@@ -3426,8 +3449,10 @@ function buildPlanningPanelHTML(postId, dagData){
           const weergaveTekst = cel.tekst ? cel.tekst : (t ? t.naam : '');
           return `<td>
             <div class="cell-wrap" style="background:${bg};color:${fg};border-left-color:${t?t.kleur:'var(--border-soft)'}">
+              <span class="cell-grip" draggable="true" title="Slepen naar een andere cel (Alt = kopiëren)">⠿</span>
               <input type="text" class="cell-tekst" data-post="${postId}" data-person="${r.rowId}" data-blok="${b.id}" data-typeid="${cel.typeId||''}" list="dlWerkzaamheden" autocomplete="off" placeholder="werkzaamheid of activiteit…" value="${esc(weergaveTekst)}" style="color:${fg};">
               <button type="button" class="cell-kopieer-knop" data-action="kopieerCelNaarBeneden" data-post="${postId}" data-person="${r.rowId}" data-blok="${b.id}" title="Kopieer deze waarde naar alle rijen hieronder in deze kolom">⬇</button>
+              <span class="fill-handle" title="Sleep omlaag of opzij om door te vullen"></span>
             </div>
           </td>`;
         }).join('');
@@ -3436,7 +3461,7 @@ function buildPlanningPanelHTML(postId, dagData){
           : esc(r.naam);
         const functieRegels = functieKolomRegels(dagData, postId, r.rowId);
         const functieCel = functieRegels.length ? functieRegels.map(f=>esc(f)).join('<br>') : '<span class="empty-hint">—</span>';
-        return `<tr><td class="persoon-naam">${naamLabel}</td><td class="functie-cel">${functieCel}</td>${cells}</tr>`;
+        return `<tr data-person="${r.rowId}"><td class="persoon-naam">${naamLabel}</td><td class="functie-cel">${functieCel}</td>${cells}</tr>`;
       }).join('');
       tableHtml = `<div class="table-wrap"><table class="planning-table">
         <thead><tr><th class="persoon-naam-head">Naam</th><th>Functie</th>${headCols}</tr></thead>
@@ -3466,7 +3491,7 @@ function buildPlanningPanelHTML(postId, dagData){
         return `<span class="tagpill">${esc(p.naam)} → ${esc(waar)}${volledigElders(e)?' (hele dag)':' ('+esc(blokNamen.join(', '))+')'}</span>`;
       }).join('')}
     </div>` : '';
-  return `${onzekerHtml}${kazerneAgendaHtml(postId, State.currentDate)}${maandcontroleHtml}${bijzHtml}${afwezigenHtml}${eldersHtml}${extraRowHtml}${tableHtml}${oefBlok}`;
+  return `${onzekerHtml}${kazerneAgendaHtml(postId, State.currentDate)}${maandcontroleHtml}${bijzHtml}${afwezigenHtml}${eldersHtml}${extraRowHtml}${plBalkHtml(postId, dagData)}${tableHtml}${oefBlok}`;
 }
 function renderOefeningDetails(postId, datumStr){
   const cfg = State.config;
@@ -4105,6 +4130,7 @@ function openMededelingModal(bestaandId){
 function renderPlanning(){
   document.getElementById('planningGrid').innerHTML = mededelingenPaneelHTML(State.currentPost, fmtKey(State.currentDate)) + buildPlanningPanelHTML(State.currentPost, State.dag);
   wireMededelingenPaneel();
+  plNaRender();
 }
 
 /* ---------- personeel tab ---------- */
@@ -7296,7 +7322,7 @@ function wireEvents(){
         const doelCel = getCel(dagData, rijen[i].rowId, blokId);
         const doelType = State.config.activiteitTypes.find(x=>x.id===doelCel.typeId);
         if(doelType && doelType.naam.trim().toLowerCase()==='vrije dienst') continue; // vrije dienst met rust laten
-        setCel(dagData, rijen[i].rowId, blokId, {tekst: bronCel.tekst, typeId: bronCel.typeId});
+        setCel(dagData, rijen[i].rowId, blokId, bronCel.oefeningId ? {tekst: bronCel.tekst, typeId: bronCel.typeId, oefeningId: bronCel.oefeningId} : {tekst: bronCel.tekst, typeId: bronCel.typeId});
         aantal++;
       }
       await saveDagVoorPost(postId, dagData);
@@ -7567,6 +7593,356 @@ function cfg_kleurVoorType(typeId){
   const t = State.config.activiteitTypes.find(x=>x.id===typeId);
   return t ? t.kleur : 'var(--border-soft)';
 }
+
+
+/* ---------- planning: oefeningen-balk, selectie, kopiëren/plakken, slepen, vulgreep, ongedaan maken ---------- */
+const PL = {sel:null, klem:null, undo:[], drag:null, fill:null};
+function plMelding(t){
+  let el=document.getElementById('plMelding');
+  if(!el){ el=document.createElement('div'); el.id='plMelding'; el.className='pl-melding'; document.body.appendChild(el); }
+  el.textContent=t; el.style.display='block'; clearTimeout(PL._mt); PL._mt=setTimeout(()=>{ el.style.display='none'; }, 6000);
+}
+function plNorm(t){ return String(t||'').trim().toLowerCase(); }
+function plIsVrij(typeId){ const t=State.config.activiteitTypes.find(x=>x.id===typeId); return !!t && plNorm(t.naam)==='vrije dienst'; }
+function plBlokNaam(id){ const b=State.config.werkblokken.find(x=>x.id===id); return b?b.naam:id; }
+// de oefeningen van de dienstploeg op de getoonde dag
+function plOefeningenVanDag(postId, dagData){
+  const datum = fmtKey(State.currentDate);
+  return State.oefeningen.filter(o=>o.postId===postId && o.datum===datum && (!o.ploegId || o.ploegId===dagData.ploegAanDienst))
+    .slice().sort((a,b)=>(((State.themaInfo[a.thema]||{}).volgorde||9999)-((State.themaInfo[b.thema]||{}).volgorde||9999)) || String(a.id).localeCompare(String(b.id)));
+}
+function plOefLeiding(o){
+  if(o.leidingTekst) return o.leidingTekst;
+  return (o.oefenleiders||[]).map(x=>typeof x==='string'?x:(x.naam||'')).filter(Boolean).join(', ');
+}
+function plGeplaatstAantal(dagData, oefId){
+  let n=0; const per=new Set(), blokken=new Set();
+  Object.entries(dagData.cellen||{}).forEach(([pid,rij])=>{ Object.entries(rij||{}).forEach(([bid,c])=>{ if(c && c.oefeningId===oefId){ n++; per.add(pid); blokken.add(bid); } }); });
+  return {cellen:n, personen:per.size, blokken:[...blokken]};
+}
+function plBalkHtml(postId, dagData){
+  if(postId!==State.currentPost || !dagData.ploegAanDienst) return '';
+  const lijst = plOefeningenVanDag(postId, dagData);
+  const chips = lijst.map(o=>{
+    const info = State.themaInfo[o.thema]||{};
+    const gp = plGeplaatstAantal(dagData, o.id);
+    const tekst = o.welkeOefening ? o.welkeOefening : o.thema;
+    const leiding = plOefLeiding(o);
+    const blokken = (o.blokken||[]).map(plBlokNaam).join(' + ');
+    const status = gp.cellen ? `<span class="pl-status pl-ok">✓ in rooster (${gp.personen} pers.)</span>` : `<span class="pl-status pl-nog">nog niet in rooster</span>`;
+    return `<div class="pl-oef" draggable="true" data-pl-oef="${esc(o.id)}" style="border-left-color:${esc(info.kleur||'#d7e100')}">
+      ${info.code?`<span class="pl-code">${esc(info.code)}</span>`:''}<b>${esc(tekst)}</b>${o.welkeOefening?`<small>${esc(o.thema)}</small>`:''}
+      <small>${leiding?esc(leiding)+' · ':''}${blokken?esc(blokken):'geen standaardblok'}</small>
+      ${status}<br><button type="button" class="btn small" data-pl="plaatsEen" data-oef="${esc(o.id)}">${(o.blokken||[]).length?'Plaats in rooster':'Kies blok door te slepen'}</button>
+    </div>`;
+  }).join('');
+  const heeftPlaatsbaar = lijst.some(o=>(o.blokken||[]).length);
+  return `<div class="pl-bar">
+    <div class="pl-bar-kop">
+      <b>Oefeningen vandaag</b>
+      ${heeftPlaatsbaar?`<button type="button" class="btn small primary" data-pl="plaatsAlle">Plaats alle in het rooster</button>`:''}
+      <span style="margin-left:auto;display:flex;gap:6px;align-items:center;">Lege cellen vullen met de dag van
+        <select id="plKopieerBron"><option value="1">gisteren</option><option value="4">4 dagen eerder (zelfde ploeg)</option><option value="7">1 week eerder</option><option value="8">8 dagen eerder (zelfde ploeg)</option></select>
+        <button type="button" class="btn small" data-pl="kopieerDag">Vullen</button>
+        <button type="button" class="btn small" data-pl="undo" id="plUndoKnop" ${PL.undo.length?'':'disabled'} title="Ctrl+Z">↶ Ongedaan maken${PL.undo.length?': '+esc(PL.undo[PL.undo.length-1].label.toLowerCase()):''}</button>
+      </span>
+    </div>
+    ${lijst.length?`<div class="pl-chips">${chips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster.</div>'}
+    <div class="pl-hint">Sleep een oefening op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Zet eerst de voertuigindeling en wie er is — "Plaats" werkt met de mensen die er nu staan en laat ingevulde cellen met rust. In het rooster: Shift+klik selecteert een gebied, Ctrl+C / Ctrl+V kopieert en plakt (ook uit Excel), het stipje rechtsonder vult door, ⠿ sleept een cel (Alt = kopie).</div>
+  </div>`;
+}
+
+// ----- raster en selectie -----
+function plRaster(){
+  const tbl = document.querySelector('#planningGrid table.planning-table'); if(!tbl) return null;
+  const ths = [...tbl.querySelectorAll('thead th[data-blok]')].map(th=>th.dataset.blok);
+  const personen = [...tbl.querySelectorAll('tbody tr[data-person]')].map(tr=>tr.dataset.person);
+  return {tbl, alleBlokken:ths, blokken:ths.filter(b=>b!=='briefing'), personen};
+}
+function plTd(raster, p, b){
+  const tr = raster.tbl.querySelector(`tbody tr[data-person="${CSS.escape(p)}"]`); if(!tr) return null;
+  return tr.children[2 + raster.alleBlokken.indexOf(b)] || null;
+}
+function plPosVanTd(raster, td){
+  if(!td || !td.parentElement || !td.parentElement.dataset.person) return null;
+  const b = raster.alleBlokken[td.cellIndex-2]; if(!b || b==='briefing') return null;
+  return {p:td.parentElement.dataset.person, b};
+}
+function plRect(){
+  const r = plRaster(); if(!r || !PL.sel) return null;
+  const pa=r.personen.indexOf(PL.sel.anker.p), pb=r.personen.indexOf(PL.sel.eind.p), ba=r.blokken.indexOf(PL.sel.anker.b), bb=r.blokken.indexOf(PL.sel.eind.b);
+  if(pa<0||pb<0||ba<0||bb<0) return null;
+  const p0=Math.min(pa,pb), p1=Math.max(pa,pb), b0=Math.min(ba,bb), b1=Math.max(ba,bb), cellen=[];
+  for(let i=p0;i<=p1;i++) for(let j=b0;j<=b1;j++) cellen.push({p:r.personen[i], b:r.blokken[j], i:i-p0, j:j-b0});
+  return {r, p0, p1, b0, b1, cellen};
+}
+function plPasSelectie(){
+  document.querySelectorAll('#planningGrid .cell-wrap.pl-sel').forEach(el=>el.classList.remove('pl-sel'));
+  const rc = plRect(); if(!rc) return;
+  rc.cellen.forEach(c=>{ const td=plTd(rc.r,c.p,c.b); const w=td&&td.querySelector('.cell-wrap'); if(w) w.classList.add('pl-sel'); });
+}
+function plNaRender(){ PL.fill=null; plPasSelectie(); }
+function plCelKopie(dag, p, b){ const c=getCel(dag,p,b); const o={tekst:c.tekst||'', typeId:c.typeId||''}; if(c.oefeningId) o.oefeningId=c.oefeningId; return o; }
+function plCelTekst(c){ if(c.tekst) return c.tekst; const t=State.config.activiteitTypes.find(x=>x.id===c.typeId); return t?t.naam:''; }
+
+// ----- wijzigingen doorvoeren (met ongedaan maken) -----
+async function plZet(updates, label){
+  const dag = State.dag; if(!dag || !updates.length) return {gezet:0, overgeslagen:0};
+  const snap = JSON.stringify(dag.cellen||{});
+  let gezet=0, over=0;
+  updates.forEach(u=>{
+    if(geblokkeerdElders(dag, u.p, u.b, State.currentPost)){ over++; return; }
+    if(!u.forceer && plIsVrij(getCel(dag,u.p,u.b).typeId)){ over++; return; }
+    setCel(dag, u.p, u.b, u.cel); gezet++;
+  });
+  if(!gezet) return {gezet, overgeslagen:over};
+  PL.undo.push({label, snap, post:State.currentPost, datum:fmtKey(State.currentDate)}); if(PL.undo.length>20) PL.undo.shift();
+  await saveDagVoorPost(State.currentPost, dag);
+  await addLog(`Planning: ${label.toLowerCase()} (${gezet} cel${gezet===1?'':'len'}).`, State.currentPost);
+  render();
+  return {gezet, overgeslagen:over};
+}
+async function plUndo(){
+  const u = PL.undo[PL.undo.length-1]; if(!u) return;
+  if(u.post!==State.currentPost || u.datum!==fmtKey(State.currentDate)){ plMelding('Ongedaan maken kan alleen op de dag waarop je het deed ('+u.datum+').'); return; }
+  PL.undo.pop();
+  State.dag.cellen = JSON.parse(u.snap);
+  await saveDagVoorPost(State.currentPost, State.dag);
+  await addLog(`Planning: "${u.label.toLowerCase()}" ongedaan gemaakt.`, State.currentPost);
+  render();
+  plMelding('Ongedaan gemaakt: '+u.label.toLowerCase()+'.');
+}
+
+// ----- oefeningen plaatsen -----
+async function plPlaatsOef(oefId, doelen, opties){
+  opties = opties||{};
+  const o = State.oefeningen.find(x=>x.id===oefId), dag = State.dag; if(!o||!dag) return null;
+  const tekst = o.welkeOefening ? `${o.thema} — ${o.welkeOefening}` : o.thema;
+  const cel = {tekst, typeId:o.typeId||'t-oef', oefeningId:o.id};
+  const updates=[]; let bezet=0;
+  doelen.forEach(d=>{
+    const h=getCel(dag,d.p,d.b), leeg=!h.tekst && !h.typeId;
+    if(!leeg && h.oefeningId!==o.id && !opties.overschrijf){ bezet++; return; }
+    updates.push({p:d.p, b:d.b, cel});
+  });
+  const res = await plZet(updates, opties.label||'Oefening geplaatst');
+  // blokken van de oefening bijhouden, zodat opruimen/verplaatsen vanaf de oefeningenpagina alles vindt
+  const gebruikt = [...new Set(updates.map(u=>u.b))].filter(b=>Object.values(State.dag.cellen||{}).some(r=>r&&r[b]&&r[b].oefeningId===o.id));
+  const nieuw = gebruikt.filter(b=>!(o.blokken||[]).includes(b));
+  if(nieuw.length){
+    const blokken = (o.blokken||[]).concat(nieuw);
+    const r = await supa.from('oefeningen').update({blokken}).eq('id', o.id);
+    if(!r.error) o.blokken = blokken; else console.warn('[dagplanning] blokken van oefening niet bijgewerkt:', r.error.message);
+    render();
+  }
+  return {gezet:res.gezet, overgeslagen:res.overgeslagen+bezet, o};
+}
+function plMeldPlaatsing(res){
+  if(!res) return;
+  if(!res.gezet && !res.overgeslagen) return;
+  plMelding(`${res.o.thema}${res.o.welkeOefening?' — '+res.o.welkeOefening:''}: ${res.gezet} cel${res.gezet===1?'':'len'} gevuld`+(res.overgeslagen?`, ${res.overgeslagen} overgeslagen (al ingevuld, vrije dienst of elders ingezet)`:'')+'.');
+}
+async function plPlaatsAlle(){
+  const dag=State.dag; const r=plRaster(); if(!r) return;
+  let gezet=0, over=0, zonder=[];
+  for(const o of plOefeningenVanDag(State.currentPost, dag)){
+    const blokken=(o.blokken||[]).filter(b=>b!=='briefing');
+    if(!blokken.length){ zonder.push(o.welkeOefening||o.thema); continue; }
+    const doelen=[]; r.personen.forEach(p=>blokken.forEach(b=>doelen.push({p,b})));
+    const res = await plPlaatsOef(o.id, doelen, {label:'Oefeningen geplaatst'});
+    if(res){ gezet+=res.gezet; over+=res.overgeslagen; }
+  }
+  plMelding(`${gezet} cel${gezet===1?'':'len'} gevuld`+(over?`, ${over} overgeslagen (al ingevuld, vrije dienst of elders ingezet)`:'')+(zonder.length?`. Zonder standaardblok (sleep zelf): ${zonder.join(', ')}`:'')+'.');
+}
+async function plKopieerDag(){
+  const sel=document.getElementById('plKopieerBron'); const dagen=parseInt(sel&&sel.value||'1',10);
+  const bron=new Date(State.currentDate.getFullYear(), State.currentDate.getMonth(), State.currentDate.getDate()-dagen);
+  const bronDag = await loadDagRaw(State.currentPost, fmtKey(bron));
+  const r=plRaster(); if(!r) return;
+  const updates=[];
+  r.personen.forEach(p=>r.blokken.forEach(b=>{
+    const h=getCel(State.dag,p,b); if(h.tekst||h.typeId) return;
+    const c=(bronDag.cellen&&bronDag.cellen[p]&&bronDag.cellen[p][b])||null;
+    if(!c || (!c.tekst&&!c.typeId) || c.oefeningId || plIsVrij(c.typeId)) return;
+    updates.push({p,b,cel:{tekst:c.tekst||'', typeId:c.typeId||''}});
+  }));
+  if(!updates.length){ plMelding('Er is niets om over te nemen van '+fmtKey(bron)+' (geen overeenkomende personen of alles is al ingevuld).'); return; }
+  const res=await plZet(updates, 'Dag overgenomen');
+  plMelding(`${res.gezet} lege cel${res.gezet===1?'':'len'} gevuld met de dag van ${fmtKey(bron)} (oefeningen en vrije dienst niet meegenomen).`);
+}
+
+// ----- kopiëren en plakken -----
+function plMatrixUitSelectie(){
+  const rc=plRect(); if(!rc) return null;
+  const m=[]; rc.cellen.forEach(c=>{ (m[c.i]=m[c.i]||[])[c.j]=plCelKopie(State.dag,c.p,c.b); });
+  return {matrix:m, rc};
+}
+function plTsv(matrix){ return matrix.map(rij=>rij.map(c=>plCelTekst(c).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n'); }
+function plPlakUpdates(matrix, rc){
+  const ups=[], r=rc.r;
+  if(matrix.length===1 && matrix[0].length===1 && rc.cellen.length>1){
+    rc.cellen.forEach(c=>ups.push({p:c.p,b:c.b,cel:Object.assign({},matrix[0][0])}));
+  } else {
+    matrix.forEach((rij,i)=>rij.forEach((cel,j)=>{ const p=r.personen[rc.p0+i], b=r.blokken[rc.b0+j]; if(p&&b) ups.push({p,b,cel:Object.assign({},cel)}); }));
+  }
+  return ups;
+}
+function plActief(){
+  const a=document.activeElement, grid=document.getElementById('planningGrid');
+  if(!grid || grid.offsetParent===null || !PL.sel) return false;
+  return !a || a===document.body || (a.classList && a.classList.contains('cell-tekst'));
+}
+function plExterneMatrix(txt){
+  return String(txt).replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t').map(t=>{ t=t.trim(); const puur=State.config.activiteitTypes.find(x=>plNorm(x.naam)===plNorm(t)); return puur?{tekst:'',typeId:puur.id}:{tekst:t, typeId:t?typeIdUitTekst(t):''}; }));
+}
+
+// ----- koppelen van de gebeurtenissen (eenmalig) -----
+(function plInit(){
+  const d = document;
+  d.addEventListener('focusin', e=>{
+    const t=e.target; if(!(t.classList && t.classList.contains('cell-tekst'))) return;
+    if(PL._shift){ PL._shift=false; return; }
+    PL.sel={anker:{p:t.dataset.person,b:t.dataset.blok}, eind:{p:t.dataset.person,b:t.dataset.blok}}; plPasSelectie();
+  });
+  d.addEventListener('mousedown', e=>{
+    const t=e.target;
+    if(e.shiftKey && t.classList && t.classList.contains('cell-tekst') && PL.sel){
+      e.preventDefault(); PL.sel.eind={p:t.dataset.person,b:t.dataset.blok}; plPasSelectie(); return;
+    }
+    const h = t.closest && t.closest('.fill-handle');
+    if(h){ e.preventDefault(); const td=h.closest('td'), r=plRaster(); const bron=r&&plPosVanTd(r,td); if(bron) PL.fill={bron, cellen:[]}; }
+  }, true);
+  d.addEventListener('mousemove', e=>{
+    if(!PL.fill) return;
+    const r=plRaster(); if(!r) return;
+    const el=d.elementFromPoint(e.clientX,e.clientY), td=el&&el.closest&&el.closest('#planningGrid tbody td'); if(!td) return;
+    const doel=plPosVanTd(r,td); if(!doel) return;
+    const pi0=r.personen.indexOf(PL.fill.bron.p), bi0=r.blokken.indexOf(PL.fill.bron.b), pi1=r.personen.indexOf(doel.p), bi1=r.blokken.indexOf(doel.b);
+    const verticaal = Math.abs(pi1-pi0) >= Math.abs(bi1-bi0), cellen=[];
+    if(verticaal){ const stap=pi1>=pi0?1:-1; for(let i=pi0+stap; stap>0?i<=pi1:i>=pi1; i+=stap) cellen.push({p:r.personen[i], b:PL.fill.bron.b}); }
+    else { const stap=bi1>=bi0?1:-1; for(let j=bi0+stap; stap>0?j<=bi1:j>=bi1; j+=stap) cellen.push({p:PL.fill.bron.p, b:r.blokken[j]}); }
+    PL.fill.cellen=cellen;
+    d.querySelectorAll('#planningGrid .cell-wrap.pl-fill').forEach(x=>x.classList.remove('pl-fill'));
+    cellen.forEach(c=>{ const x=plTd(r,c.p,c.b); const w=x&&x.querySelector('.cell-wrap'); if(w) w.classList.add('pl-fill'); });
+  });
+  d.addEventListener('mouseup', ()=>{
+    if(!PL.fill) return;
+    const f=PL.fill; PL.fill=null;
+    d.querySelectorAll('#planningGrid .cell-wrap.pl-fill').forEach(x=>x.classList.remove('pl-fill'));
+    if(f.cellen && f.cellen.length){
+      const cel=plCelKopie(State.dag, f.bron.p, f.bron.b);
+      plZet(f.cellen.map(c=>({p:c.p,b:c.b,cel:Object.assign({},cel)})), 'Doorgevuld').then(res=>{ if(res&&res.overgeslagen) plMelding(res.overgeslagen+' cel(len) overgeslagen (vrije dienst of elders ingezet).'); });
+    }
+  });
+  // kopiëren en plakken
+  d.addEventListener('copy', e=>{
+    if(!plActief()) return;
+    const rc=plRect(); if(!rc) return;
+    const a=d.activeElement;
+    if(rc.cellen.length===1 && a && a.selectionStart!==a.selectionEnd) return;   // gewone tekstselectie in het veld
+    const m=plMatrixUitSelectie(); if(!m) return;
+    PL.klem={matrix:m.matrix, tsv:plTsv(m.matrix)};
+    e.clipboardData.setData('text/plain', PL.klem.tsv); e.preventDefault();
+    plMelding(`${rc.cellen.length} cel${rc.cellen.length===1?'':'len'} gekopieerd.`);
+  });
+  d.addEventListener('paste', e=>{
+    if(!plActief()) return;
+    const rc=plRect(); if(!rc) return;
+    const txt=(e.clipboardData&&e.clipboardData.getData('text/plain'))||'';
+    let matrix=null;
+    if(PL.klem && txt===PL.klem.tsv) matrix=PL.klem.matrix;
+    else if(rc.cellen.length>1 || /[\t\n]/.test(txt.trim())) matrix=plExterneMatrix(txt);
+    if(!matrix || !matrix.length || !txt) return;
+    e.preventDefault();
+    plZet(plPlakUpdates(matrix, rc), 'Geplakt').then(res=>{ if(res&&res.overgeslagen) plMelding(res.overgeslagen+' cel(len) overgeslagen (vrije dienst of elders ingezet).'); });
+  });
+  d.addEventListener('keydown', e=>{
+    const a=d.activeElement, grid=d.getElementById('planningGrid');
+    if(!grid || grid.offsetParent===null) return;
+    if(e.key==='Escape' && PL.sel){ PL.sel=null; plPasSelectie(); return; }
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z' && PL.undo.length){
+      const inCel = a && a.classList && a.classList.contains('cell-tekst');
+      const tagVeld = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && !inCel;
+      if(tagVeld) return;
+      if(inCel){ const c=getCel(State.dag, a.dataset.person, a.dataset.blok); const t=State.config.activiteitTypes.find(x=>x.id===c.typeId); if(a.value!==(c.tekst?c.tekst:(t?t.naam:''))) return; }   // bezig met typen: gewone undo van het veld
+      e.preventDefault(); plUndo(); return;
+    }
+    if((e.key==='Delete'||e.key==='Backspace') && plActief()){
+      const rc=plRect(); if(!rc || rc.cellen.length<2) return;
+      e.preventDefault();
+      plZet(rc.cellen.map(c=>({p:c.p,b:c.b,cel:{tekst:'',typeId:''},forceer:true})), 'Cellen leeggemaakt');
+    }
+  });
+  // klikken op de knoppen in de balk
+  d.addEventListener('click', e=>{
+    const b=e.target.closest && e.target.closest('[data-pl]'); if(!b) return;
+    const act=b.dataset.pl;
+    if(act==='undo') plUndo();
+    else if(act==='plaatsAlle'){ b.disabled=true; plPlaatsAlle().finally(()=>{ b.disabled=false; }); }
+    else if(act==='kopieerDag'){ b.disabled=true; plKopieerDag().finally(()=>{ b.disabled=false; }); }
+    else if(act==='plaatsEen'){
+      const o=State.oefeningen.find(x=>x.id===b.dataset.oef); if(!o) return;
+      const blokken=(o.blokken||[]).filter(x=>x!=='briefing'), r=plRaster(); if(!r) return;
+      if(!blokken.length){ plMelding('Deze oefening heeft geen standaardblok: sleep hem op een cel of een kolomkop.'); return; }
+      const doelen=[]; r.personen.forEach(p=>blokken.forEach(bl=>doelen.push({p,b:bl})));
+      plPlaatsOef(o.id, doelen).then(plMeldPlaatsing);
+    }
+  });
+  // slepen: oefeningen uit de balk en cellen via het ⠿-greepje
+  d.addEventListener('dragstart', e=>{
+    const t=e.target; if(!t.closest) return;
+    const oef=t.closest('[data-pl-oef]');
+    if(oef){ PL.drag={type:'oef', id:oef.dataset.plOef}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain', 'oefening'); return; }
+    const grip=t.closest('.cell-grip');
+    if(grip){
+      const r=plRaster(), pos=r&&plPosVanTd(r, grip.closest('td')); if(!pos){ e.preventDefault(); return; }
+      let matrix, origin;
+      const rc=plRect();
+      if(rc && rc.cellen.length>1 && rc.cellen.some(c=>c.p===pos.p&&c.b===pos.b)){ const m=plMatrixUitSelectie(); matrix=m.matrix; origin={rc}; }
+      else { matrix=[[plCelKopie(State.dag,pos.p,pos.b)]]; origin={rc:{r, p0:r.personen.indexOf(pos.p), b0:r.blokken.indexOf(pos.b), cellen:[{p:pos.p,b:pos.b,i:0,j:0}]}}; }
+      PL.drag={type:'cel', matrix, origin}; e.dataTransfer.effectAllowed='copyMove'; e.dataTransfer.setData('text/plain','cel');
+    }
+  });
+  function dropDoel(e){
+    const r=plRaster(); if(!r||!PL.drag) return null;
+    const el=e.target.closest && e.target.closest('#planningGrid th[data-blok], #planningGrid tbody td'); if(!el) return null;
+    if(el.tagName==='TH') return (PL.drag.type==='oef' && el.dataset.blok!=='briefing') ? {soort:'kolom', b:el.dataset.blok, el} : null;
+    if(el.cellIndex<2){ const tr=el.parentElement; return (PL.drag.type==='oef' && tr.dataset.person) ? {soort:'persoon', p:tr.dataset.person, el} : null; }
+    const pos=plPosVanTd(r, el); return pos ? {soort:'cel', p:pos.p, b:pos.b, el} : null;
+  }
+  d.addEventListener('dragover', e=>{
+    if(!PL.drag) return;
+    const doel=dropDoel(e);
+    d.querySelectorAll('#planningGrid .pl-drop').forEach(x=>x.classList.remove('pl-drop'));
+    if(!doel) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = (PL.drag.type==='cel' && !(e.altKey||e.ctrlKey||e.metaKey)) ? 'move' : 'copy';
+    doel.el.classList.add('pl-drop');
+  });
+  d.addEventListener('dragend', ()=>{ PL.drag=null; d.querySelectorAll('#planningGrid .pl-drop').forEach(x=>x.classList.remove('pl-drop')); });
+  d.addEventListener('drop', e=>{
+    if(!PL.drag) return;
+    const doel=dropDoel(e); const drag=PL.drag; PL.drag=null;
+    d.querySelectorAll('#planningGrid .pl-drop').forEach(x=>x.classList.remove('pl-drop'));
+    if(!doel) return;
+    e.preventDefault();
+    const r=plRaster(); if(!r) return;
+    if(drag.type==='oef'){
+      const o=State.oefeningen.find(x=>x.id===drag.id); if(!o) return;
+      let doelen=[], overschrijf=false;
+      if(doel.soort==='cel'){ doelen=[{p:doel.p,b:doel.b}]; overschrijf=true; }
+      else if(doel.soort==='kolom'){ doelen=r.personen.map(p=>({p,b:doel.b})); }
+      else { const blokken=(o.blokken||[]).filter(x=>x!=='briefing'); if(!blokken.length){ plMelding('Deze oefening heeft geen standaardblok: sleep hem op een cel of een kolomkop.'); return; } doelen=blokken.map(b=>({p:doel.p,b})); }
+      plPlaatsOef(o.id, doelen, {overschrijf}).then(plMeldPlaatsing);
+      return;
+    }
+    if(doel.soort!=='cel') return;
+    const kopie = e.altKey||e.ctrlKey||e.metaKey;
+    const p0=r.personen.indexOf(doel.p), b0=r.blokken.indexOf(doel.b), ups=[];
+    if(!kopie){ drag.origin.rc.cellen.forEach(c=>ups.push({p:c.p,b:c.b,cel:{tekst:'',typeId:''},forceer:true})); }
+    drag.matrix.forEach((rij,i)=>rij.forEach((cel,j)=>{ const p=r.personen[p0+i], b=r.blokken[b0+j]; if(p&&b) ups.push({p,b,cel:Object.assign({},cel)}); }));
+    plZet(ups, kopie?'Cellen gekopieerd':'Cellen verplaatst').then(res=>{ if(res&&res.overgeslagen) plMelding(res.overgeslagen+' cel(len) overgeslagen (vrije dienst of elders ingezet).'); });
+  });
+})();
 
 /* ---------- init & inloggen ---------- */
 function groetVoorTijd(){
