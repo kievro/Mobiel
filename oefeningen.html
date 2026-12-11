@@ -81,6 +81,26 @@
   .blok .kop{font-family:var(--font-display);font-weight:700;font-size:14px;text-transform:uppercase;color:var(--lime);margin-bottom:3px;}
   .waarschuw{color:var(--amber);}
   .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#4A1042;border:1px solid #C23B9E;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;z-index:90;max-width:90%;}
+  .weergave{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+  .weergave button{background:var(--surface-2);border:0;color:var(--text-muted);padding:8px 14px;font-family:var(--font-display);font-weight:700;font-size:15px;text-transform:uppercase;}
+  .weergave button.aan{background:var(--lime);color:#12161B;}
+  .tabel-wrap{overflow:auto;max-height:76vh;border:1px solid var(--border);border-radius:12px;background:var(--surface);}
+  table.ot{border-collapse:separate;border-spacing:0;width:100%;min-width:1100px;font-size:13px;}
+  table.ot th{position:sticky;top:0;z-index:2;background:var(--surface-2);color:var(--text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:8px 8px;text-align:left;border-bottom:1px solid var(--border);}
+  table.ot td{border-bottom:1px solid var(--border);border-right:1px solid var(--border);padding:4px;vertical-align:top;}
+  table.ot td.vast{padding:8px 10px;white-space:nowrap;font-weight:600;}
+  table.ot td.vast small{display:block;color:var(--text-muted);font-weight:400;font-size:11px;}
+  table.ot tr.nieuwedag td{border-top:2px solid var(--lime);}
+  table.ot td.cel{min-width:150px;width:15%;height:46px;}
+  table.ot td.cel.over{background:rgba(215,225,0,.14);outline:2px dashed var(--lime);outline-offset:-3px;}
+  .chip{background:var(--surface-2);border:1px solid var(--border);border-left:5px solid var(--border);border-radius:8px;padding:5px 8px;cursor:grab;line-height:1.3;}
+  .chip.nodrag{cursor:pointer;}
+  .chip.sleept{opacity:.4;}
+  .chip .code{font-size:10.5px;font-weight:700;padding:0 6px;border-radius:8px;background:var(--bg);border:1px solid var(--border);margin-right:4px;}
+  .chip .t{font-weight:700;}
+  .chip small{display:block;color:var(--text-muted);font-size:11px;}
+  .chip.dk{border-left-color:#4C9BE0;}
+  .tabelhint{font-size:12.5px;color:var(--text-muted);margin:0 0 8px;}
   @media (max-width:760px){ .oef{grid-template-columns:1fr;} #app{padding:14px 12px 60px;} }
 </style>
 </head>
@@ -122,7 +142,8 @@
   </div>
   <div id="wachtrijMelding"></div>
   <div class="toolbar" id="filters"></div>
-  <div class="teller" id="teller"></div>
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><div class="weergave" id="weergave"><button data-w="lijst">Lijst</button><button data-w="tabel">Tabel</button></div><div class="teller" id="teller" style="margin:0"></div></div>
+  <div class="tabelhint hidden" id="tabelHint"></div>
   <div id="inhoud"></div>
 </div>
 <div id="modalHouder"></div>
@@ -141,6 +162,7 @@
   var DAGNAMEN = ["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","zaterdag"];
 
   var S = { ik:null, ikNaam:"", rol:null, mag:false, oef:[], duik:[], themas:[], themaInfo:{}, posten:[], ploegen:[],
+            weergave:(function(){ try{ return localStorage.getItem("oef-weergave")==="tabel"?"tabel":"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
             f:{ periode:"90", van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
   // ---------- helpers ----------
@@ -232,6 +254,7 @@
     var volg={noord:1,zuid:2,ede:3};
     S.posten.sort(function(a,b){ return (volg[odPostKort(a.naam)]||9)-(volg[odPostKort(b.naam)]||9) || a.naam.localeCompare(b.naam); });
     S.ploegen.sort(function(a,b){ return String(a.naam).localeCompare(String(b.naam)); });
+    try{ var pr=await supa.from("oefeningen").select("volgorde").limit(1); S.heeftVolgorde=!pr.error; }catch(e){ S.heeftVolgorde=false; }
     await laadWachtrij();
   }
   async function start(){
@@ -266,9 +289,9 @@
     var uit=[];
     S.oef.forEach(function(o){ uit.push({soort:"ploeg", id:o.id, datum:o.datum, postId:o.post_id, ploegId:o.ploeg_id, themaNaam:o.thema||"", code:o.thema_code||(S.themaInfo[o.thema]||{}).code||"",
       onderwerp:o.welke_oefening||"", leiding:o.leiding_tekst||(o.oefenleiders||[]).map(function(x){return x&&x.naam;}).filter(Boolean).join(", "),
-      bijz:o.bijzonderheden||"", blokken:o.blokken||[], bron:o.bron||"", aanvragen:o.materiaal_aanvragen||[], raw:o}); });
+      bijz:o.bijzonderheden||"", blokken:o.blokken||[], bron:o.bron||"", sleutel:o.bron_sleutel||"", volgorde:o.volgorde||null, aanvragen:o.materiaal_aanvragen||[], raw:o}); });
     S.duik.forEach(function(o){ uit.push({soort:"duik", id:o.id, datum:o.datum, postId:o.post_id, ploegId:null, themaNaam:"Duiken", code:o.thema_code||"duik",
-      onderwerp:o.omschrijving||"", leiding:o.leiding_tekst||"", bijz:"", blokken:o.blokken||[], bron:o.bron||"", aanvragen:o.materiaal_aanvragen||[], uitgevoerd:!!o.uitgevoerd, codes:o.codes||[], raw:o}); });
+      onderwerp:o.omschrijving||"", leiding:o.leiding_tekst||"", bijz:"", blokken:o.blokken||[], bron:o.bron||"", sleutel:o.bron_sleutel||"", volgorde:o.volgorde||null, aanvragen:o.materiaal_aanvragen||[], uitgevoerd:!!o.uitgevoerd, codes:o.codes||[], raw:o}); });
     return uit;
   }
 
@@ -310,6 +333,19 @@
     }).sort(function(a,b){ return a.datum<b.datum?-1:a.datum>b.datum?1:(a.postId||"").localeCompare(b.postId||"")||(ploegNaam(a.ploegId)).localeCompare(ploegNaam(b.ploegId)); });
   }
   function render(){
+    document.querySelectorAll("#weergave button").forEach(function(b){ b.classList.toggle("aan", b.dataset.w===S.weergave); });
+    var hint=document.getElementById("tabelHint");
+    if(S.weergave==="tabel"){
+      hint.classList.remove("hidden");
+      hint.textContent = !S.mag ? "Tabel zoals het werkdocument: oefening 1 t/m 5 naast elkaar per datum, post en piket."
+        : (S.heeftVolgorde ? "Sleep een oefening naar een andere plek: in dezelfde regel wisselt de volgorde, naar een andere regel verplaats je hem naar die dag, post en piket. Klik op een oefening om hem te bewerken. De tijdblokken in de dagplanning blijven zoals ze zijn."
+                           : "Slepen werkt nadat je sql-oefeningen/1-volgorde.sql hebt uitgevoerd in Supabase. Klik op een oefening om hem te bewerken.");
+      return renderTabel();
+    }
+    hint.classList.add("hidden");
+    return renderLijst();
+  }
+  function renderLijst(){
     var lijst=gefilterd(), perDag={}, volgorde=[];
     lijst.forEach(function(e){ if(!perDag[e.datum]){ perDag[e.datum]=[]; volgorde.push(e.datum); } perDag[e.datum].push(e); });
     document.getElementById("teller").textContent=lijst.length+" oefening"+(lijst.length===1?"":"en")+" op "+volgorde.length+" dag"+(volgorde.length===1?"":"en");
@@ -336,6 +372,119 @@
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
       +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
+
+  // ---------- tabelweergave (zoals het werkdocument) ----------
+  var SLEEP=null;
+  function piketVan(e){
+    if(e.soort==="ploeg"){ var pn=ploegNaam(e.ploegId); var m=String(pn||"").trim().match(/([A-Za-z])$/); return m?m[1].toUpperCase():""; }
+    var d=String(e.sleutel||"").split("|"); return d.length>=5 && d[3]!=="-" ? d[3] : "";
+  }
+  function sleutelSlot(e){ var m=String(e.sleutel||"").match(/\|r\d+s(\d+)$/); return m?parseInt(m[1],10):null; }
+  function groepSleutel(e){ return e.datum+"|"+e.postId+"|"+piketVan(e); }
+  // plek 1,2,3… per oefening in een groep: eerst wat vastligt (volgorde of plek uit het document), daarna de rest op de eerste vrije plek
+  function slotsVan(items){
+    var kaart={}, wacht=[];
+    var lijst=items.slice().sort(function(a,b){ return ((a.volgorde||sleutelSlot(a)||999)-(b.volgorde||sleutelSlot(b)||999)) || String(a.id).localeCompare(String(b.id)); });
+    lijst.forEach(function(e){
+      var w=e.volgorde||sleutelSlot(e);
+      if(w && !kaart[w]) kaart[w]=e; else wacht.push(e);
+    });
+    wacht.forEach(function(e){ var n=1; while(kaart[n]) n++; kaart[n]=e; });
+    return kaart;
+  }
+  function renderTabel(){
+    var lijst=gefilterd(), groepen={}, volgorde=[];
+    lijst.forEach(function(e){ var k=groepSleutel(e); if(!groepen[k]){ groepen[k]={datum:e.datum, postId:e.postId, piket:piketVan(e), items:[]}; volgorde.push(k); } groepen[k].items.push(e); });
+    var postVolgorde={}; S.posten.forEach(function(p,i){ postVolgorde[p.id]=i; });
+    volgorde.sort(function(a,b){ var x=groepen[a], y=groepen[b]; return x.datum<y.datum?-1:x.datum>y.datum?1:((postVolgorde[x.postId]||0)-(postVolgorde[y.postId]||0))||x.piket.localeCompare(y.piket); });
+    document.getElementById("teller").textContent=lijst.length+" oefening"+(lijst.length===1?"":"en")+" in "+volgorde.length+" regel"+(volgorde.length===1?"":"s");
+    if(!lijst.length){ document.getElementById("inhoud").innerHTML='<div class="leeg">Geen oefeningen gevonden met deze filters.</div>'; return; }
+    var maxSlot=5; volgorde.forEach(function(k){ var m=slotsVan(groepen[k].items); groepen[k].kaart=m; Object.keys(m).forEach(function(n){ if(+n>maxSlot) maxSlot=+n; }); });
+    var kop='<tr><th>Datum</th><th>Post</th><th>Piket</th>'; for(var i=1;i<=maxSlot;i++) kop+='<th>Oefening '+i+'</th>'; kop+='<th>Bijzonderheden</th></tr>';
+    var vorigeDatum="", rijen=volgorde.map(function(k){
+      var g=groepen[k], d=g.datum.split("-"), dt=new Date(+d[0],+d[1]-1,+d[2]), nieuw=g.datum!==vorigeDatum; vorigeDatum=g.datum;
+      var bijz=[]; g.items.forEach(function(e){ if(e.bijz && bijz.indexOf(e.bijz)<0) bijz.push(e.bijz); });
+      var h='<tr class="'+(nieuw?"nieuwedag":"")+'"><td class="vast">'+(nieuw?esc(DAGNAMEN[dt.getDay()].slice(0,2))+" "+dt.getDate()+"-"+(dt.getMonth()+1)+"-"+dt.getFullYear():"")+'</td><td class="vast">'+esc(postNaam(g.postId))+'</td><td class="vast">'+esc(g.piket||"—")+'</td>';
+      for(var s=1;s<=maxSlot;s++){
+        var e=g.kaart[s], kleur=e&&e.soort==="ploeg"?((S.themaInfo[e.themaNaam]||{}).kleur||""):"";
+        h+='<td class="cel" data-g="'+esc(k)+'" data-s="'+s+'">'+(e?'<div class="chip'+(e.soort==="duik"?" dk":"")+(S.mag&&S.heeftVolgorde?"":" nodrag")+'" '+(S.mag&&S.heeftVolgorde?'draggable="true" ':'')+'data-e="'+esc(e.soort+":"+e.id)+'"'+(kleur?' style="border-left-color:'+esc(kleur)+'"':'')+'>'
+          +'<span class="code">'+esc(e.code||(e.soort==="duik"?"duik":""))+'</span><span class="t">'+esc(e.onderwerp||(e.soort==="duik"?"Duikoefening":e.themaNaam))+'</span>'
+          +(e.leiding?'<small>'+esc(e.leiding)+'</small>':"")+'</div>':"")+'</td>';
+      }
+      return h+'<td class="vast" style="white-space:normal;font-weight:400;min-width:120px;">'+esc(bijz.join(" / "))+'</td></tr>';
+    }).join("");
+    var scroll=window.scrollY, wrap=document.querySelector(".tabel-wrap"), sl=wrap?wrap.scrollLeft:0, st=wrap?wrap.scrollTop:0;
+    document.getElementById("inhoud").innerHTML='<div class="tabel-wrap"><table class="ot"><thead>'+kop+'</thead><tbody>'+rijen+'</tbody></table></div>';
+    var w2=document.querySelector(".tabel-wrap"); if(w2){ w2.scrollLeft=sl; w2.scrollTop=st; }
+    window.scrollTo(0,scroll);
+    document.querySelectorAll(".chip[data-e]").forEach(function(c){
+      if(S.mag) c.addEventListener("click",function(){ formulier(c.dataset.e); });
+      if(S.mag && S.heeftVolgorde){
+        c.addEventListener("dragstart",function(ev){ SLEEP=c.dataset.e; ev.dataTransfer.setData("text/plain",SLEEP); ev.dataTransfer.effectAllowed="move"; setTimeout(function(){ c.classList.add("sleept"); },0); });
+        c.addEventListener("dragend",function(){ c.classList.remove("sleept"); document.querySelectorAll("td.cel.over").forEach(function(x){x.classList.remove("over");}); });
+      }
+    });
+    if(S.mag && S.heeftVolgorde) document.querySelectorAll("td.cel").forEach(function(td){
+      td.addEventListener("dragover",function(ev){ if(!SLEEP) return; ev.preventDefault(); ev.dataTransfer.dropEffect="move"; td.classList.add("over"); });
+      td.addEventListener("dragleave",function(){ td.classList.remove("over"); });
+      td.addEventListener("drop",function(ev){ ev.preventDefault(); td.classList.remove("over"); var bron=SLEEP; SLEEP=null; if(bron) zetNeer(bron, td.dataset.g, parseInt(td.dataset.s,10)); });
+    });
+  }
+  async function bewaarVolgorde(e, slot){
+    var r=await supa.from(e.soort==="duik"?"duik_oefeningen":"oefeningen").update({volgorde:slot}).eq("id",e.id);
+    if(r.error) throw r.error; e.raw.volgorde=slot;
+  }
+  async function zetNeer(bronSleutel, doelGroep, slot){
+    var e=zoekEenheid(bronSleutel); if(!e) return;
+    var alle=eenheden(), brongroep=groepSleutel(e);
+    try{
+      var doelItems=alle.filter(function(x){ return groepSleutel(x)===doelGroep; });
+      var kaart=slotsVan(doelItems), bezet=kaart[slot];
+      if(brongroep===doelGroep){
+        if(bezet && bezet.soort===e.soort && bezet.id===e.id) return;
+        var oud=null; Object.keys(kaart).forEach(function(n){ if(kaart[n].soort===e.soort && kaart[n].id===e.id) oud=+n; });
+        await bewaarVolgorde(e, slot);
+        if(bezet && oud){ await bewaarVolgorde(bezet, oud); }
+        render(); return;
+      }
+      // naar een andere dag, post of piket
+      var d=doelGroep.split("|"), datum=d[0], postId=d[1], piket=d[2];
+      var ploegId=null;
+      if(e.soort==="ploeg" && piket){
+        var pl=S.ploegen.filter(function(p){ return p.post_id===postId && new RegExp("\\s"+piket+"$","i").test(p.naam); })[0];
+        if(!pl){ toast("Geen ploeg "+piket+" bij "+postNaam(postId)+"."); return; }
+        ploegId=pl.id;
+      }
+      var doelSlot=slot; if(bezet){ var n=1; while(kaart[n]) n++; doelSlot=n; }
+      await verplaats(e, {datum:datum, postId:postId, ploegId:ploegId, volgorde:doelSlot});
+      toast(bezet?"Die plek was bezet; de oefening staat op plek "+doelSlot+".":"Verplaatst naar "+dagLabel(datum)+", "+postNaam(postId)+(piket?", piket "+piket:"")+".");
+      render();
+    }catch(err){ console.error(err); toast("Verplaatsen mislukt: "+(err.message||err)); render(); }
+  }
+  // verplaatsen naar andere dag/post/piket: dagplanning opruimen, daarna opnieuw laten plaatsen
+  async function verplaats(e, n){
+    var o=e.raw;
+    if(e.soort==="duik"){
+      if(((o.deelnemer_ids||[]).length || o.uitgevoerd)) throw new Error("Deze duikoefening heeft deelnemers of is uitgevoerd: verplaats hem in Dagstaat bij Duikplanning.");
+      var r1=await supa.from("duik_oefeningen").update({datum:n.datum, post_id:n.postId, volgorde:n.volgorde}).eq("id",o.id); if(r1.error) throw r1.error;
+      o.datum=n.datum; o.post_id=n.postId; o.volgorde=n.volgorde;
+      await addLog("Duikoefening verplaatst van "+e.datum+" naar "+n.datum+".", n.postId); return;
+    }
+    var upd={datum:n.datum, post_id:n.postId, ploeg_id:n.ploegId, volgorde:n.volgorde}, herplaatsen=false;
+    if((o.blokken||[]).length){
+      await planningAanpassen(o.post_id, o.datum, o.id, {tekst:themaTekst(o.thema,o.welke_oefening), blokken:o.blokken, typeId:"t-oef"}, "weg");
+      if(n.ploegId) herplaatsen=true; else upd.blokken=[];
+    }
+    var r2=await supa.from("oefeningen").update(upd).eq("id",o.id); if(r2.error) throw r2.error;
+    Object.assign(o, upd);
+    if(herplaatsen) await zetInWachtrij([o.id]);
+    await addLog("Oefening '"+themaTekst(o.thema,o.welke_oefening)+"' verplaatst van "+e.datum+" naar "+n.datum+".", n.postId);
+  }
+  document.getElementById("weergave").addEventListener("click",function(ev){
+    var b=ev.target.closest("button[data-w]"); if(!b) return;
+    S.weergave=b.dataset.w; try{ localStorage.setItem("oef-weergave",S.weergave); }catch(e){}
+    render();
+  });
 
   // ---------- logboek (zelfde logboek als Dagstaat) ----------
   async function addLog(message, postId){
