@@ -96,6 +96,12 @@
   table.ot td.cel.leegklik{cursor:pointer;}
   table.ot td.cel.leegklik:hover{background:rgba(215,225,0,.08);}
   table.ot td.cel.leegklik:hover:empty::after,table.ot td.cel.leegklik:hover:not(:has(.chip))::after{content:'+ nieuwe oefening';color:var(--text-muted);font-size:12px;}
+  .chip{position:relative;}
+  .chip .cpy{position:absolute;top:3px;right:3px;display:none;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;font-size:12px;line-height:1;padding:3px 6px;cursor:pointer;}
+  .chip:hover .cpy{display:block;}
+  .kopLijst{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px;}
+  .kopLijst label{display:flex;gap:5px;align-items:center;font-size:14px;color:var(--text);text-transform:none;letter-spacing:0;}
+  .kopGroep{font-weight:700;font-size:13px;color:var(--text-muted);margin-top:6px;}
   .chip{background:var(--surface-2);border:1px solid var(--border);border-left:5px solid var(--border);border-radius:8px;padding:5px 8px;cursor:grab;line-height:1.3;}
   .chip.nodrag{cursor:pointer;}
   .chip.sleept{opacity:.4;}
@@ -137,6 +143,7 @@
     </div>
     <div class="knoppen">
       <button class="btn btn-primary hidden" id="btnNieuw">＋ Nieuwe oefening</button>
+      <button class="btn hidden" id="btnUndo" title="Ctrl+Z">↶ Ongedaan maken</button>
       <button class="btn hidden" id="btnImport">⬆ Excel inladen</button>
       <button class="btn" id="btnExport">⬇ Excel exporteren</button>
       <input type="file" id="importBestand" accept=".xlsx,.xlsm,.xls" class="hidden">
@@ -165,7 +172,7 @@
   var DAGNAMEN = ["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","zaterdag"];
 
   var S = { ik:null, ikNaam:"", rol:null, mag:false, oef:[], duik:[], themas:[], themaInfo:{}, posten:[], ploegen:[],
-            weergave:(function(){ try{ return localStorage.getItem("oef-weergave")==="tabel"?"tabel":"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
+            undo:[], weergave:(function(){ try{ return localStorage.getItem("oef-weergave")==="tabel"?"tabel":"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
             f:{ periode:"90", van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
   // ---------- helpers ----------
@@ -280,7 +287,7 @@
     S.rol=rol; S.mag=SCHRIJF_ROLLEN.indexOf(rol)!==-1; S.ik=login.gekozen;
     var mij=login.personen.filter(function(p){return p.id===login.gekozen;})[0]; S.ikNaam=mij?mij.naam:"";
     document.getElementById("ingelogdAls").textContent="Ingelogd als "+S.ikNaam+(S.mag?"":" (alleen lezen)")+".";
-    document.getElementById("btnNieuw").classList.toggle("hidden",!S.mag);
+    document.getElementById("btnNieuw").classList.toggle("hidden",!S.mag); undoKnop();
     document.getElementById("btnImport").classList.toggle("hidden",!S.mag);
     document.getElementById("toegangsScherm").classList.add("hidden");
     document.getElementById("app").classList.remove("hidden");
@@ -341,7 +348,7 @@
     if(S.weergave==="tabel"){
       hint.classList.remove("hidden");
       hint.textContent = !S.mag ? "Tabel zoals het werkdocument: oefening 1 t/m 5 naast elkaar per datum, post en piket."
-        : (S.heeftVolgorde ? "Sleep een oefening naar een andere plek: in dezelfde regel wisselt de volgorde, naar een andere regel verplaats je hem naar die dag, post en piket. Klik op een oefening om hem te bewerken. De tijdblokken in de dagplanning blijven zoals ze zijn."
+        : (S.heeftVolgorde ? "Sleep een oefening naar een andere plek (met Ctrl of Alt ingedrukt maak je een kopie, of gebruik ⧉ op de oefening): in dezelfde regel wisselt de volgorde, naar een andere regel verplaats je hem naar die dag, post en piket. Klik op een oefening om hem te bewerken. De tijdblokken in de dagplanning blijven zoals ze zijn."
                            : "Slepen werkt nadat je sql-oefeningen/1-volgorde.sql hebt uitgevoerd in Supabase. Klik op een oefening om hem te bewerken.");
       return renderTabel();
     }
@@ -361,6 +368,7 @@
     window.scrollTo(0,scroll);
     document.querySelectorAll("[data-bewerk]").forEach(function(b){ b.onclick=function(){ formulier(b.dataset.bewerk); }; });
     document.querySelectorAll("[data-verwijder]").forEach(function(b){ b.onclick=function(){ verwijder(b.dataset.verwijder); }; });
+    document.querySelectorAll("[data-kopieer]").forEach(function(b){ b.onclick=function(){ kopieerDialoog(b.dataset.kopieer); }; });
   }
   function rijHtml(e){
     var info=S.themaInfo[e.themaNaam]||{}, kleur=info.kleur||"var(--border)";
@@ -373,7 +381,7 @@
       +'<div><div class="thema">'+(e.code?'<span class="code">'+esc(e.code)+'</span>':"")+esc(e.soort==="duik"?"Duikoefening":e.themaNaam)+'</div>'
       +(e.onderwerp?'<div class="onderwerp">'+esc(e.onderwerp)+'</div>':"")
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
-      +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
+      +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-kopieer="'+esc(e.soort+":"+e.id)+'">Kopiëren</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
 
   // ---------- tabelweergave (zoals het werkdocument) ----------
@@ -411,7 +419,7 @@
       for(var s=1;s<=maxSlot;s++){
         var e=g.kaart[s], kleur=e&&e.soort==="ploeg"?((S.themaInfo[e.themaNaam]||{}).kleur||""):"";
         h+='<td class="cel" data-g="'+esc(k)+'" data-s="'+s+'">'+(e?'<div class="chip'+(e.soort==="duik"?" dk":"")+(S.mag&&S.heeftVolgorde?"":" nodrag")+'" '+(S.mag&&S.heeftVolgorde?'draggable="true" ':'')+'data-e="'+esc(e.soort+":"+e.id)+'"'+(kleur?' style="border-left-color:'+esc(kleur)+'"':'')+'>'
-          +'<span class="code">'+esc(e.code||(e.soort==="duik"?"duik":""))+'</span><span class="t">'+esc(e.onderwerp||(e.soort==="duik"?"Duikoefening":e.themaNaam))+'</span>'
+          +(S.mag?'<button class="cpy" data-kop="'+esc(e.soort+":"+e.id)+'" title="Kopiëren">⧉</button>':"")+'<span class="code">'+esc(e.code||(e.soort==="duik"?"duik":""))+'</span><span class="t">'+esc(e.onderwerp||(e.soort==="duik"?"Duikoefening":e.themaNaam))+'</span>'
           +(e.leiding?'<small>'+esc(e.leiding)+'</small>':"")+'</div>':"")+'</td>';
       }
       return h+'<td class="vast" style="white-space:normal;font-weight:400;min-width:120px;">'+esc(bijz.join(" / "))+'</td></tr>';
@@ -421,9 +429,9 @@
     var w2=document.querySelector(".tabel-wrap"); if(w2){ w2.scrollLeft=sl; w2.scrollTop=st; }
     window.scrollTo(0,scroll);
     document.querySelectorAll(".chip[data-e]").forEach(function(c){
-      if(S.mag) c.addEventListener("click",function(){ formulier(c.dataset.e); });
+      if(S.mag) c.addEventListener("click",function(ev){ if(ev.target.closest(".cpy")){ ev.stopPropagation(); kopieerDialoog(c.dataset.e); return; } formulier(c.dataset.e); });
       if(S.mag && S.heeftVolgorde){
-        c.addEventListener("dragstart",function(ev){ SLEEP=c.dataset.e; ev.dataTransfer.setData("text/plain",SLEEP); ev.dataTransfer.effectAllowed="move"; setTimeout(function(){ c.classList.add("sleept"); },0); });
+        c.addEventListener("dragstart",function(ev){ SLEEP=c.dataset.e; ev.dataTransfer.setData("text/plain",SLEEP); ev.dataTransfer.effectAllowed="copyMove"; setTimeout(function(){ c.classList.add("sleept"); },0); });
         c.addEventListener("dragend",function(){ c.classList.remove("sleept"); document.querySelectorAll("td.cel.over").forEach(function(x){x.classList.remove("over");}); });
       }
     });
@@ -438,9 +446,9 @@
       });
     });
     if(S.mag && S.heeftVolgorde) document.querySelectorAll("td.cel").forEach(function(td){
-      td.addEventListener("dragover",function(ev){ if(!SLEEP) return; ev.preventDefault(); ev.dataTransfer.dropEffect="move"; td.classList.add("over"); });
+      td.addEventListener("dragover",function(ev){ if(!SLEEP) return; ev.preventDefault(); ev.dataTransfer.dropEffect=(ev.ctrlKey||ev.altKey||ev.metaKey)?"copy":"move"; td.classList.add("over"); });
       td.addEventListener("dragleave",function(){ td.classList.remove("over"); });
-      td.addEventListener("drop",function(ev){ ev.preventDefault(); td.classList.remove("over"); var bron=SLEEP; SLEEP=null; if(bron) zetNeer(bron, td.dataset.g, parseInt(td.dataset.s,10)); });
+      td.addEventListener("drop",function(ev){ ev.preventDefault(); td.classList.remove("over"); var bron=SLEEP; SLEEP=null; if(!bron) return; if(ev.ctrlKey||ev.altKey||ev.metaKey) kopieerNaarCel(bron, td.dataset.g, parseInt(td.dataset.s,10)); else zetNeer(bron, td.dataset.g, parseInt(td.dataset.s,10)); });
     });
   }
   async function bewaarVolgorde(e, slot){
@@ -456,8 +464,10 @@
       if(brongroep===doelGroep){
         if(bezet && bezet.soort===e.soort && bezet.id===e.id) return;
         var oud=null; Object.keys(kaart).forEach(function(n){ if(kaart[n].soort===e.soort && kaart[n].id===e.id) oud=+n; });
+        var eOud=e.raw.volgorde||null, bOud=bezet?(bezet.raw.volgorde||null):null;
         await bewaarVolgorde(e, slot);
         if(bezet && oud){ await bewaarVolgorde(bezet, oud); }
+        zetUndo("Volgorde gewijzigd", async function(){ await bewaarVolgorde(e,eOud); if(bezet) await bewaarVolgorde(bezet,bOud); });
         render(); return;
       }
       // naar een andere dag, post of piket
@@ -469,7 +479,10 @@
         ploegId=pl.id;
       }
       var doelSlot=slot; if(bezet){ var n=1; while(kaart[n]) n++; doelSlot=n; }
+      var snap={datum:e.raw.datum, post_id:e.raw.post_id, volgorde:e.raw.volgorde||null}; if(e.soort==="ploeg"){ snap.ploeg_id=e.raw.ploeg_id||null; snap.blokken=(e.raw.blokken||[]).slice(); }
+      var tekstSnap=e.soort==="ploeg"?themaTekst(e.raw.thema,e.raw.welke_oefening):duikTekst(e.raw.codes,e.raw.omschrijving);
       await verplaats(e, {datum:datum, postId:postId, ploegId:ploegId, volgorde:doelSlot});
+      zetUndo("Oefening verplaatst", async function(){ await herstelVeld(e, snap, tekstSnap); });
       toast(bezet?"Die plek was bezet; de oefening staat op plek "+doelSlot+".":"Verplaatst naar "+dagLabel(datum)+", "+postNaam(postId)+(piket?", piket "+piket:"")+".");
       render();
     }catch(err){ console.error(err); toast("Verplaatsen mislukt: "+(err.message||err)); render(); }
@@ -498,6 +511,141 @@
     S.weergave=b.dataset.w; try{ localStorage.setItem("oef-weergave",S.weergave); }catch(e){}
     render();
   });
+
+  // ---------- ongedaan maken ----------
+  function zetUndo(label, fn){ S.undo.push({label:label, fn:fn}); if(S.undo.length>20) S.undo.shift(); undoKnop(); }
+  function undoKnop(){ var b=document.getElementById("btnUndo"); b.classList.toggle("hidden", !S.mag || !S.undo.length); if(S.undo.length) b.textContent="↶ Ongedaan maken: "+S.undo[S.undo.length-1].label.toLowerCase(); }
+  async function doeUndo(){
+    var u=S.undo.pop(); undoKnop(); if(!u) return;
+    try{ await u.fn(); toast("Ongedaan gemaakt: "+u.label.toLowerCase()+"."); }catch(err){ console.error(err); toast("Ongedaan maken mislukt: "+(err.message||err)); }
+    render();
+  }
+  async function herstelVeld(e, snap, tekst){
+    var o=e.raw;
+    if(e.soort==="ploeg" && (o.blokken||[]).length) await planningAanpassen(o.post_id, o.datum, o.id, {tekst:tekst, blokken:o.blokken, typeId:"t-oef"}, "weg");
+    var tb=e.soort==="duik"?"duik_oefeningen":"oefeningen", r=await supa.from(tb).update(snap).eq("id",o.id); if(r.error) throw r.error;
+    Object.assign(o, snap);
+    if(e.soort==="ploeg" && (snap.blokken||[]).length && snap.ploeg_id) await zetInWachtrij([o.id]);
+  }
+  document.getElementById("btnUndo").addEventListener("click", doeUndo);
+  document.addEventListener("keydown",function(ev){
+    if((ev.ctrlKey||ev.metaKey) && !ev.shiftKey && ev.key.toLowerCase()==="z" && !/INPUT|TEXTAREA|SELECT/.test((ev.target||{}).tagName||"") && S.mag && S.undo.length){ ev.preventDefault(); doeUndo(); }
+  });
+
+  // ---------- kopiëren ----------
+  function eersteVrijePlek(datum, postId, ploegId, soort){
+    if(!S.heeftVolgorde) return null;
+    var pl=ploegId?S.ploegen.filter(function(p){return p.id===ploegId;})[0]:null, m=pl?String(pl.naam).trim().match(/([A-Za-z])$/):null, piket=m?m[1].toUpperCase():"";
+    var items=eenheden().filter(function(x){ return x.datum===datum && x.postId===postId && piketVan(x)===piket; });
+    var kaart=slotsVan(items), n=1; while(kaart[n]) n++; return n;
+  }
+  // maakt een kopie van één oefening op een doel; geeft het nieuwe rij-object terug
+  async function maakKopie(e, doel){
+    var o=e.raw, vol=eersteVrijePlek(doel.datum, doel.postId, doel.ploegId, e.soort);
+    if(e.soort==="duik"){
+      var info=S.themaInfo[o.thema_code]||{};
+      var rij={ id:uid(), datum:doel.datum, post_id:doel.postId, codes:(o.codes||[]).slice(), deelnemer_ids:[], omschrijving:o.omschrijving||null, uitgevoerd:false, aangemaakt_door:S.ikNaam,
+        blokken:(o.blokken||[]).slice(), thema_code:o.thema_code||null, leiding_tekst:o.leiding_tekst||null, materiaal_aanvragen:[] };
+      if(vol) rij.volgorde=vol;
+      var r=await supa.from("duik_oefeningen").insert(rij).select(); if(r.error) throw r.error;
+      var nieuw=(r.data&&r.data[0])||rij; S.duik.push(nieuw); return {tabel:"duik_oefeningen", rij:nieuw};
+    }
+    var rij2={ id:uid(), datum:doel.datum, post_id:doel.postId, ploeg_id:doel.ploegId||null, thema:o.thema, welke_oefening:o.welke_oefening||null, oefenkaart_nummer:o.oefenkaart_nummer||null,
+      vorm:o.vorm||null, ruimte_gereserveerd:false, oefenleiding_type:o.oefenleiding_type||"intern", oefenleiders:JSON.parse(JSON.stringify(o.oefenleiders||[])),
+      blokken:(doel.ploegId?(o.blokken||[]).slice():[]), bijzonderheden:o.bijzonderheden||null, materialen:JSON.parse(JSON.stringify(o.materialen||[])), bijlagen:JSON.parse(JSON.stringify(o.bijlagen||[])),
+      thema_code:o.thema_code||null, leiding_tekst:o.leiding_tekst||null, materiaal_aanvragen:[] };
+    if(vol) rij2.volgorde=vol;
+    var r2=await supa.from("oefeningen").insert(rij2); if(r2.error) throw r2.error;
+    S.oef.push(rij2); return {tabel:"oefeningen", rij:rij2};
+  }
+  async function voerKopieenUit(e, doelen){
+    var gemaakt=[];
+    try{ for(var i=0;i<doelen.length;i++) gemaakt.push(await maakKopie(e, doelen[i])); }
+    catch(err){ if(!gemaakt.length) throw err; toast("Niet alles gelukt ("+gemaakt.length+" van "+doelen.length+" gekopieerd): "+(err.message||err)); }
+    var wacht=gemaakt.filter(function(g){ return g.tabel==="oefeningen" && g.rij.ploeg_id && (g.rij.blokken||[]).length; }).map(function(g){ return g.rij.id; });
+    if(wacht.length) await zetInWachtrij(wacht);
+    var tekst=e.soort==="duik"?duikTekst(e.raw.codes,e.raw.omschrijving):themaTekst(e.themaNaam,e.onderwerp);
+    await addLog("Oefening '"+tekst+"' "+gemaakt.length+"x gekopieerd.", e.postId);
+    zetUndo(gemaakt.length===1?"Kopie gemaakt":gemaakt.length+" kopieën gemaakt", async function(){
+      for(var i=0;i<gemaakt.length;i++){
+        var g=gemaakt[i], rij=g.rij, soort=g.tabel==="duik_oefeningen"?"duik":"ploeg";
+        if(soort==="ploeg" && (rij.blokken||[]).length) await planningAanpassen(rij.post_id, rij.datum, rij.id, {tekst:themaTekst(rij.thema,rij.welke_oefening), blokken:rij.blokken, typeId:"t-oef"}, "weg");
+        var d=await supa.from(g.tabel).delete().eq("id",rij.id); if(d.error) throw d.error;
+        if(soort==="duik") S.duik=S.duik.filter(function(x){return x.id!==rij.id;}); else S.oef=S.oef.filter(function(x){return x.id!==rij.id;});
+      }
+      if(S.wachtrij && wacht.length) await haalUitWachtrij(wacht);
+    });
+    toast(gemaakt.length+" oefening"+(gemaakt.length===1?"":"en")+" gekopieerd"+(wacht.length?" — nog te plaatsen in de dagplanning via Dagstaat":"")+".");
+    render();
+    return gemaakt.length;
+  }
+  // slepen met Ctrl/Alt: één kopie op de plek in de cel
+  async function kopieerNaarCel(bronSleutel, doelGroep, slot){
+    var e=zoekEenheid(bronSleutel); if(!e) return;
+    var d=doelGroep.split("|"), datum=d[0], postId=d[1], piket=d[2], ploegId=null;
+    try{
+      if(e.soort==="ploeg" && piket){
+        var pl=S.ploegen.filter(function(p){ return p.post_id===postId && new RegExp("\\s"+piket+"$","i").test(p.naam); })[0];
+        if(!pl){ toast("Geen ploeg "+piket+" bij "+postNaam(postId)+"."); return; } ploegId=pl.id;
+      }
+      await voerKopieenUit(e, [{datum:datum, postId:postId, ploegId:ploegId}]);
+    }catch(err){ console.error(err); toast("Kopiëren mislukt: "+(err.message||err)); }
+  }
+  function kopieerDialoog(sleutel){
+    var e=zoekEenheid(sleutel); if(!e) return;
+    var duik=e.soort==="duik", tekst=duik?duikTekst(e.raw.codes,e.raw.omschrijving):themaTekst(e.themaNaam,e.onderwerp);
+    var doelHtml="";
+    if(duik){
+      doelHtml='<div class="kopLijst">'+S.posten.map(function(p){ return '<label><input type="checkbox" class="kDoel" data-post="'+esc(p.id)+'"'+(p.id===e.postId?" checked":"")+'> '+esc(p.naam)+'</label>'; }).join("")+'</div>';
+    } else {
+      doelHtml=S.posten.map(function(p){
+        var pl=S.ploegen.filter(function(x){return x.post_id===p.id;}); if(!pl.length) return "";
+        return '<div class="kopGroep">'+esc(p.naam)+'</div><div class="kopLijst">'+pl.map(function(x){ return '<label><input type="checkbox" class="kDoel" data-post="'+esc(p.id)+'" data-ploeg="'+esc(x.id)+'"'+(x.id===e.ploegId?" checked":"")+'> '+esc(x.naam)+'</label>'; }).join("")+'</div>';
+      }).join("");
+    }
+    var h='<div class="overlay"><div class="modal"><h2>Oefening kopiëren</h2><div class="hint" style="margin:-4px 0 10px">'+esc(tekst)+' · '+esc(dagLabel(e.datum))+' · '+esc(postNaam(e.postId))+'</div>'
+      +'<div class="veld"><label>Kopiëren naar '+(duik?"post(en)":"ploeg(en)")+'</label>'+doelHtml+'</div>'
+      +'<div class="rij2"><div class="veld"><label>Eerste datum</label><input type="date" id="kStart" value="'+esc(e.datum)+'"></div>'
+      +'<div class="veld"><label>Herhalen</label><select id="kHerhaal"><option value="1">Alleen die dag</option><option value="7">Elke week</option><option value="14">Elke 2 weken</option><option value="1d">Elke dag</option></select></div></div>'
+      +'<div class="veld hidden" id="kTotBlok"><label>Tot en met</label><input type="date" id="kTot" value="'+esc(e.datum)+'"></div>'
+      +'<div class="hint" id="kTelling"></div>'
+      +'<div class="modal-knoppen"><button class="btn" id="kAnnuleer">Annuleren</button><button class="btn btn-primary" id="kMaak">Kopiëren</button></div></div></div>';
+    document.getElementById("modalHouder").innerHTML=h;
+    function datums(){
+      var start=document.getElementById("kStart").value, rep=document.getElementById("kHerhaal").value, tot=document.getElementById("kTot").value, uit=[];
+      if(!start) return uit;
+      if(rep==="1"||!tot||tot<start) return [start];
+      var stap=rep==="1d"?1:parseInt(rep,10), p=start.split("-"), d=new Date(+p[0],+p[1]-1,+p[2]);
+      while(sleutelVan(d)<=tot && uit.length<200){ uit.push(sleutelVan(d)); d.setDate(d.getDate()+stap); }
+      return uit;
+    }
+    function doelen(){
+      var ds=datums(), uit=[];
+      document.querySelectorAll(".kDoel:checked").forEach(function(c){
+        ds.forEach(function(dt){
+          if(dt===e.datum && c.dataset.post===e.postId && (duik || (c.dataset.ploeg||null)===(e.ploegId||null))) return;   // niet op zichzelf kopiëren
+          uit.push({datum:dt, postId:c.dataset.post, ploegId:c.dataset.ploeg||null});
+        });
+      });
+      return uit;
+    }
+    function tel(){
+      document.getElementById("kTotBlok").classList.toggle("hidden", document.getElementById("kHerhaal").value==="1");
+      var n=doelen().length; document.getElementById("kTelling").textContent=n?("Dit maakt "+n+" nieuwe oefening"+(n===1?"":"en")+" aan."):"Kies minstens één ploeg of post en een datum (niet de oefening zelf).";
+      document.getElementById("kMaak").disabled=!n;
+    }
+    ["kStart","kHerhaal","kTot"].forEach(function(id){ document.getElementById(id).addEventListener("change",tel); });
+    document.querySelectorAll(".kDoel").forEach(function(c){ c.addEventListener("change",tel); });
+    document.getElementById("kStart").addEventListener("change",function(){ var t=document.getElementById("kTot"); if(t.value<this.value) t.value=this.value; tel(); });
+    tel();
+    document.getElementById("kAnnuleer").onclick=sluitModal;
+    document.getElementById("kMaak").onclick=async function(){
+      var lijst=doelen(); if(!lijst.length) return;
+      if(lijst.length>40 && !confirm(lijst.length+" oefeningen aanmaken?")) return;
+      this.disabled=true;
+      try{ await voerKopieenUit(e, lijst); sluitModal(); }catch(err){ console.error(err); toast("Kopiëren mislukt: "+(err.message||err)); this.disabled=false; }
+    };
+  }
 
   // ---------- logboek (zelfde logboek als Dagstaat) ----------
   async function addLog(message, postId){
@@ -697,6 +845,11 @@
       if(e.soort==="duik") S.duik=S.duik.filter(function(x){return x.id!==e.id;}); else S.oef=S.oef.filter(function(x){return x.id!==e.id;});
       if(S.wachtrij && S.wachtrij.indexOf(e.id)!==-1) await haalUitWachtrij([e.id]);
       await addLog("Oefening '"+tekst+"' van "+e.datum+" verwijderd.", e.postId);
+      var rijOud=JSON.parse(JSON.stringify(e.raw)), soortOud=e.soort;
+      zetUndo("Oefening verwijderd", async function(){
+        var tb=soortOud==="duik"?"duik_oefeningen":"oefeningen", ins=await supa.from(tb).insert(rijOud); if(ins.error) throw ins.error;
+        if(soortOud==="duik") S.duik.push(rijOud); else { S.oef.push(rijOud); if((rijOud.blokken||[]).length && rijOud.ploeg_id) await zetInWachtrij([rijOud.id]); }
+      });
       toast("Verwijderd."); render();
     }catch(err){ toast("Verwijderen mislukt: "+(err.message||err)); }
   }
