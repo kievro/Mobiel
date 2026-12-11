@@ -7468,6 +7468,14 @@ function wireEvents(){
       render();
     }
   });
+  // Enter in een invulveld van deze formulieren bewaart niet meer per ongeluk (alleen de knop Opslaan doet dat)
+  document.addEventListener('keydown', e=>{
+    if(e.key!=='Enter' || e.isComposing) return;
+    const t=e.target; if(!t || t.tagName!=='INPUT') return;
+    if(['submit','button','checkbox','radio'].includes(t.type)) return;
+    const f=t.closest && t.closest('form');
+    if(f && ['oefForm','duikOefPlanForm','duikRegForm','duikLogForm','persForm'].includes(f.id)) e.preventDefault();
+  }, true);
   document.getElementById('app').addEventListener('keydown', e=>{
     if(e.target.classList && e.target.classList.contains('extra-person-input') && e.key==='Enter'){
       e.preventDefault();
