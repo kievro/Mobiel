@@ -7656,7 +7656,8 @@ function plBalkHtml(postId, dagData){
         <button type="button" class="btn small" data-pl="undo" id="plUndoKnop" ${PL.undo.length?'':'disabled'} title="Ctrl+Z">↶ Ongedaan maken${PL.undo.length?': '+esc(PL.undo[PL.undo.length-1].label.toLowerCase()):''}</button>
       </span>
     </div>
-    ${(lijst.length||mcLijst.length)?`<div class="pl-chips">${chips}${mcChips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster en geen open maandcontroles.</div>'}
+    ${lijst.length?`<div class="pl-chips">${chips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster.</div>'}
+    ${mcLijst.length?`<div class="pl-bar-kop" style="margin-top:10px;"><b>🔧 Maandcontroles deze maand</b></div><div class="pl-chips">${mcChips}</div>`:''}
     <div class="pl-hint">Sleep een oefening of 🔧 maandcontrole op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Zet eerst de voertuigindeling en wie er is — "Plaats" werkt met de mensen die er nu staan en laat ingevulde cellen met rust. In het rooster: Shift+klik selecteert een gebied, Ctrl+C / Ctrl+V kopieert en plakt (ook uit Excel), het stipje rechtsonder vult door, ⠿ sleept een cel (Alt = kopie). Een maandcontrole blijft in de balk staan tot je hem afvinkt met ✓ Gedaan; sleep hem in twee blokken of kopieer de cel als hij langer duurt.</div>
   </div>`;
 }
