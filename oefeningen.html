@@ -109,6 +109,11 @@
   .chip .t{font-weight:700;}
   .chip small{display:block;color:var(--text-muted);font-size:11px;}
   .chip.dk{border-left-color:#4C9BE0;}
+  .tabelopties{display:flex;gap:6px 18px;flex-wrap:wrap;margin:2px 0 8px;font-size:14px;}
+  .tabelopties label{display:flex;gap:6px;align-items:center;color:var(--text);}
+  table.ot tr.ploegdag td.vast{background:rgba(76,155,224,.07);}
+  table.ot td.vast .tag{display:inline-block;font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-left:4px;}
+  table.ot tr.vandaag td.vast{box-shadow:inset 3px 0 0 var(--lime);}
   .tabelhint{font-size:12.5px;color:var(--text-muted);margin:0 0 8px;}
   @media (max-width:760px){ .oef{grid-template-columns:1fr;} #app{padding:14px 12px 60px;} }
 </style>
@@ -153,6 +158,7 @@
   <div id="wachtrijMelding"></div>
   <div class="toolbar" id="filters"></div>
   <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><div class="weergave" id="weergave"><button data-w="lijst">Lijst</button><button data-w="tabel">Tabel</button></div><div class="teller" id="teller" style="margin:0"></div></div>
+  <div class="tabelopties hidden" id="tabelOpties"><label><input type="checkbox" id="oJaar"> Alle dagen tonen (jaarplanning)</label><label><input type="checkbox" id="oZondag"> Zondag verbergen</label><label><input type="checkbox" id="oSpiegel"> Ploegdag-ploeg tonen (de ploeg tegenover de dienstploeg)</label></div>
   <div class="tabelhint hidden" id="tabelHint"></div>
   <div id="inhoud"></div>
 </div>
@@ -173,7 +179,8 @@
 
   var S = { ik:null, ikNaam:"", rol:null, mag:false, oef:[], duik:[], themas:[], themaInfo:{}, posten:[], ploegen:[],
             undo:[], weergave:(function(){ try{ return localStorage.getItem("oef-weergave")==="tabel"?"tabel":"lijst"; }catch(e){ return "lijst"; } })(), heeftVolgorde:true,
-            f:{ periode:"90", van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
+            ankers:[], override:{}, rotatieOk:false,
+            f:{ periode:"12m", jaarplan:true, zondag:true, spiegel:true, van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
   // ---------- helpers ----------
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -265,8 +272,38 @@
     S.posten.sort(function(a,b){ return (volg[odPostKort(a.naam)]||9)-(volg[odPostKort(b.naam)]||9) || a.naam.localeCompare(b.naam); });
     S.ploegen.sort(function(a,b){ return String(a.naam).localeCompare(String(b.naam)); });
     try{ var pr=await supa.from("oefeningen").select("volgorde").limit(1); S.heeftVolgorde=!pr.error; }catch(e){ S.heeftVolgorde=false; }
+    await laadRotatie();
     await laadWachtrij();
   }
+  // ---------- dienstrooster (ankerpunt uit de instellingen van Dagstaat) ----------
+  async function laadRotatie(){
+    S.ankers=[]; S.override={}; S.rotatieOk=false;
+    try{
+      var c=await supa.from("kv_store").select("value").eq("key","config").maybeSingle();
+      var a=c && c.data && c.data.value && c.data.value.rooster && c.data.value.rooster.ankers;
+      if(a && a.length){ S.ankers=a.slice().sort(function(x,y){ return x.datum<y.datum?-1:1; }); S.rotatieOk=true; }
+    }catch(e){ console.warn("ankerpunt niet gelezen", e); }
+    try{   // dagen waar in Dagstaat handmatig een andere dienstploeg is gekozen
+      var perId={}; S.ploegen.forEach(function(p){ var m=String(p.naam).trim().match(/([A-Za-z])$/); if(m) perId[p.id]=m[1].toUpperCase(); });
+      for(var van=0; van<20000; van+=1000){
+        var r=await supa.from("kv_store").select("key,pa:value->>ploegAanDienst").like("key","dag:%").range(van,van+999);
+        if(r.error) break;
+        (r.data||[]).forEach(function(x){ if(x.pa && perId[x.pa]){ var d=String(x.key).split(":"); S.override[d[1]+"|"+d[2]]=perId[x.pa]; } });
+        if(!r.data || r.data.length<1000) break;
+      }
+    }catch(e){ console.warn("afwijkende dienstdagen niet gelezen", e); }
+  }
+  var LETTERS=["A","B","C","D"];
+  function rotatieLetter(datum){
+    if(!S.ankers.length) return null;
+    var anker=S.ankers[0]; S.ankers.forEach(function(a){ if(a.datum<=datum) anker=a; });
+    var ai=LETTERS.indexOf(anker.ploegLetter); if(ai<0) return null;
+    var p=datum.split("-"), q=anker.datum.split("-");
+    var dd=Math.round((new Date(+p[0],+p[1]-1,+p[2]) - new Date(+q[0],+q[1]-1,+q[2]))/86400000);
+    return LETTERS[(((ai+(anker.richting==="achteruit"?-1:1)*dd)%4)+4)%4];
+  }
+  function dienstLetter(datum, postId){ return S.override[postId+"|"+datum] || rotatieLetter(datum); }
+  function spiegelLetter(l){ var i=LETTERS.indexOf(l); return i<0?null:LETTERS[(i+2)%4]; }
   async function start(){
     var rol=null;
     try{ var r=await supa.rpc("get_rol",{p_persoon_id:login.gekozen}); rol=r.data; }catch(e){}
@@ -311,7 +348,7 @@
     var el=document.getElementById("filters");
     function opt(w,l,sel){ return '<option value="'+esc(w)+'"'+(String(sel)===String(w)?" selected":"")+'>'+esc(l)+'</option>'; }
     el.innerHTML=
-      '<label>Periode<select id="fPeriode">'+opt("30","Komende 30 dagen",f.periode)+opt("90","Komende 90 dagen",f.periode)+opt("jaar","Dit kalenderjaar",f.periode)+opt("alles","Alles",f.periode)+opt("eigen","Eigen periode",f.periode)+'</select></label>'
+      '<label>Periode<select id="fPeriode">'+opt("30","Komende 30 dagen",f.periode)+opt("90","Komende 90 dagen",f.periode)+opt("12m","Komende 12 maanden",f.periode)+opt("jaar","Dit kalenderjaar",f.periode)+opt("volgjaar","Volgend kalenderjaar",f.periode)+opt("alles","Alles",f.periode)+opt("eigen","Eigen periode",f.periode)+'</select></label>'
       +'<label class="'+(f.periode==="eigen"?"":"hidden")+'">Van<input type="date" id="fVan" value="'+esc(f.van)+'"></label>'
       +'<label class="'+(f.periode==="eigen"?"":"hidden")+'">Tot en met<input type="date" id="fTot" value="'+esc(f.tot)+'"></label>'
       +'<label>Post<select id="fPost">'+opt("","Alle posten",f.post)+S.posten.map(function(p){return opt(p.id,p.naam,f.post);}).join("")+'</select></label>'
@@ -326,7 +363,9 @@
     var f=S.f, nu=new Date(), v=sleutelVan(nu);
     if(f.periode==="30") return [v, sleutelVan(new Date(nu.getTime()+30*86400000))];
     if(f.periode==="90") return [v, sleutelVan(new Date(nu.getTime()+90*86400000))];
+    if(f.periode==="12m") return [v, sleutelVan(new Date(nu.getFullYear()+1,nu.getMonth(),nu.getDate()))];
     if(f.periode==="jaar") return [nu.getFullYear()+"-01-01", nu.getFullYear()+"-12-31"];
+    if(f.periode==="volgjaar") return [(nu.getFullYear()+1)+"-01-01", (nu.getFullYear()+1)+"-12-31"];
     if(f.periode==="eigen") return [f.van||"0000-01-01", f.tot||"9999-12-31"];
     return ["0000-01-01","9999-12-31"];
   }
@@ -347,12 +386,14 @@
     var hint=document.getElementById("tabelHint");
     if(S.weergave==="tabel"){
       hint.classList.remove("hidden");
+      var oo=document.getElementById("tabelOpties"); oo.classList.toggle("hidden", !S.rotatieOk);
+      document.getElementById("oJaar").checked=!!S.f.jaarplan; document.getElementById("oZondag").checked=!!S.f.zondag; document.getElementById("oSpiegel").checked=!!S.f.spiegel;
       hint.textContent = !S.mag ? "Tabel zoals het werkdocument: oefening 1 t/m 5 naast elkaar per datum, post en piket."
         : (S.heeftVolgorde ? "Sleep een oefening naar een andere plek (met Ctrl of Alt ingedrukt maak je een kopie, of gebruik ⧉ op de oefening): in dezelfde regel wisselt de volgorde, naar een andere regel verplaats je hem naar die dag, post en piket. Klik op een oefening om hem te bewerken. De tijdblokken in de dagplanning blijven zoals ze zijn."
                            : "Slepen werkt nadat je sql-oefeningen/1-volgorde.sql hebt uitgevoerd in Supabase. Klik op een oefening om hem te bewerken.");
       return renderTabel();
     }
-    hint.classList.add("hidden");
+    hint.classList.add("hidden"); document.getElementById("tabelOpties").classList.add("hidden");
     return renderLijst();
   }
   function renderLijst(){
@@ -406,16 +447,40 @@
   function renderTabel(){
     var lijst=gefilterd(), groepen={}, volgorde=[];
     lijst.forEach(function(e){ var k=groepSleutel(e); if(!groepen[k]){ groepen[k]={datum:e.datum, postId:e.postId, piket:piketVan(e), items:[]}; volgorde.push(k); } groepen[k].items.push(e); });
+    var jaar=S.f.jaarplan && S.rotatieOk, alleenItems=!!(S.f.thema||S.f.zoek.trim()||S.f.soort==="duik"), tel0=lijst.length;
+    if(jaar && !alleenItems){
+      var g=periodeGrenzen(); if(g[0]<"2000-01-01"||g[1]>"2100-01-01"){ var y=new Date().getFullYear(); g=[y+"-01-01", y+"-12-31"]; }
+      var pa=g[0].split("-"), pb=g[1].split("-"), d0=new Date(+pa[0],+pa[1]-1,+pa[2]), d1=new Date(+pb[0],+pb[1]-1,+pb[2]), n=0;
+      var posten=S.posten.filter(function(p){ return !S.f.post || p.id===S.f.post; });
+      for(var d=d0; d<=d1 && n<800; d.setDate(d.getDate()+1), n++){
+        var dk=sleutelVan(d);
+        posten.forEach(function(p){
+          var L=dienstLetter(dk,p.id); if(!L) return;
+          var lets=[L]; if(S.f.spiegel) lets.push(spiegelLetter(L));
+          lets.forEach(function(l,ix){
+            if(S.f.ploeg && S.f.ploeg!==l) return;
+            var k=dk+"|"+p.id+"|"+l;
+            if(!groepen[k]){ groepen[k]={datum:dk, postId:p.id, piket:l, items:[]}; volgorde.push(k); }
+            groepen[k].soortDag = ix===0?"dienst":"ploegdag";
+          });
+        });
+      }
+      // lege zondagen weglaten
+      if(S.f.zondag) volgorde=volgorde.filter(function(k){ var g2=groepen[k], dd=g2.datum.split("-"); return g2.items.length || new Date(+dd[0],+dd[1]-1,+dd[2]).getDay()!==0; });
+    }
+    // dag-soort ook voor bestaande groepen die toevallig op een dienst- of ploegdag vallen
+    if(jaar) volgorde.forEach(function(k){ var g3=groepen[k]; if(!g3.soortDag && g3.piket){ var L2=dienstLetter(g3.datum,g3.postId); g3.soortDag = g3.piket===L2?"dienst":(g3.piket===spiegelLetter(L2)?"ploegdag":""); } });
     var postVolgorde={}; S.posten.forEach(function(p,i){ postVolgorde[p.id]=i; });
     volgorde.sort(function(a,b){ var x=groepen[a], y=groepen[b]; return x.datum<y.datum?-1:x.datum>y.datum?1:((postVolgorde[x.postId]||0)-(postVolgorde[y.postId]||0))||x.piket.localeCompare(y.piket); });
-    document.getElementById("teller").textContent=lijst.length+" oefening"+(lijst.length===1?"":"en")+" in "+volgorde.length+" regel"+(volgorde.length===1?"":"s");
-    if(!lijst.length){ document.getElementById("inhoud").innerHTML='<div class="leeg">Geen oefeningen gevonden met deze filters.</div>'; return; }
+    var dagenMet={}; lijst.forEach(function(e){ dagenMet[e.datum]=1; });
+    document.getElementById("teller").textContent=lijst.length+" oefening"+(lijst.length===1?"":"en")+" op "+Object.keys(dagenMet).length+" dag"+(Object.keys(dagenMet).length===1?"":"en")+(jaar?" · "+volgorde.length+" regels":"");
+    if(!volgorde.length){ document.getElementById("inhoud").innerHTML='<div class="leeg">Geen oefeningen gevonden met deze filters.</div>'; return; }
     var maxSlot=5; volgorde.forEach(function(k){ var m=slotsVan(groepen[k].items); groepen[k].kaart=m; Object.keys(m).forEach(function(n){ if(+n>maxSlot) maxSlot=+n; }); });
     var kop='<tr><th>Datum</th><th>Post</th><th>Piket</th>'; for(var i=1;i<=maxSlot;i++) kop+='<th>Oefening '+i+'</th>'; kop+='<th>Bijzonderheden</th></tr>';
     var vorigeDatum="", rijen=volgorde.map(function(k){
       var g=groepen[k], d=g.datum.split("-"), dt=new Date(+d[0],+d[1]-1,+d[2]), nieuw=g.datum!==vorigeDatum; vorigeDatum=g.datum;
       var bijz=[]; g.items.forEach(function(e){ if(e.bijz && bijz.indexOf(e.bijz)<0) bijz.push(e.bijz); });
-      var h='<tr class="'+(nieuw?"nieuwedag":"")+'"><td class="vast">'+(nieuw?esc(DAGNAMEN[dt.getDay()].slice(0,2))+" "+dt.getDate()+"-"+(dt.getMonth()+1)+"-"+dt.getFullYear():"")+'</td><td class="vast">'+esc(postNaam(g.postId))+'</td><td class="vast">'+esc(g.piket||"—")+'</td>';
+      var h='<tr data-d="'+g.datum+'" class="'+(nieuw?"nieuwedag":"")+(g.soortDag==="ploegdag"?" ploegdag":"")+(g.datum===sleutelVan(new Date())?" vandaag":"")+'"><td class="vast">'+(nieuw?esc(DAGNAMEN[dt.getDay()].slice(0,2))+" "+dt.getDate()+"-"+(dt.getMonth()+1)+"-"+dt.getFullYear():"")+'</td><td class="vast">'+esc(postNaam(g.postId))+'</td><td class="vast">'+esc(g.piket||"—")+(g.soortDag?'<span class="tag">'+(g.soortDag==="dienst"?"dienst":"ploegdag")+'</span>':"")+'</td>';
       for(var s=1;s<=maxSlot;s++){
         var e=g.kaart[s], kleur=e&&e.soort==="ploeg"?((S.themaInfo[e.themaNaam]||{}).kleur||""):"";
         h+='<td class="cel" data-g="'+esc(k)+'" data-s="'+s+'">'+(e?'<div class="chip'+(e.soort==="duik"?" dk":"")+(S.mag&&S.heeftVolgorde?"":" nodrag")+'" '+(S.mag&&S.heeftVolgorde?'draggable="true" ':'')+'data-e="'+esc(e.soort+":"+e.id)+'"'+(kleur?' style="border-left-color:'+esc(kleur)+'"':'')+'>'
@@ -426,7 +491,11 @@
     }).join("");
     var scroll=window.scrollY, wrap=document.querySelector(".tabel-wrap"), sl=wrap?wrap.scrollLeft:0, st=wrap?wrap.scrollTop:0;
     document.getElementById("inhoud").innerHTML='<div class="tabel-wrap"><table class="ot"><thead>'+kop+'</thead><tbody>'+rijen+'</tbody></table></div>';
-    var w2=document.querySelector(".tabel-wrap"); if(w2){ w2.scrollLeft=sl; w2.scrollTop=st; }
+    var w2=document.querySelector(".tabel-wrap");
+    if(w2){
+      w2.scrollLeft=sl; w2.scrollTop=st;
+      if(!wrap || S._naarVandaag){ S._naarVandaag=false; var vk=sleutelVan(new Date()), rr=Array.prototype.filter.call(w2.querySelectorAll("tbody tr"),function(r){ return r.dataset.d>=vk; })[0]; if(rr) w2.scrollTop=Math.max(0, rr.offsetTop-40); }
+    }
     window.scrollTo(0,scroll);
     document.querySelectorAll(".chip[data-e]").forEach(function(c){
       if(S.mag) c.addEventListener("click",function(ev){ if(ev.target.closest(".cpy")){ ev.stopPropagation(); kopieerDialoog(c.dataset.e); return; } formulier(c.dataset.e); });
@@ -506,9 +575,12 @@
     if(herplaatsen) await zetInWachtrij([o.id]);
     await addLog("Oefening '"+themaTekst(o.thema,o.welke_oefening)+"' verplaatst van "+e.datum+" naar "+n.datum+".", n.postId);
   }
+  [["oJaar","jaarplan"],["oZondag","zondag"],["oSpiegel","spiegel"]].forEach(function(x){
+    document.getElementById(x[0]).addEventListener("change",function(){ S.f[x[1]]=this.checked; if(x[1]==="jaarplan") S._naarVandaag=true; render(); });
+  });
   document.getElementById("weergave").addEventListener("click",function(ev){
     var b=ev.target.closest("button[data-w]"); if(!b) return;
-    S.weergave=b.dataset.w; try{ localStorage.setItem("oef-weergave",S.weergave); }catch(e){}
+    S.weergave=b.dataset.w; S._naarVandaag=true; try{ localStorage.setItem("oef-weergave",S.weergave); }catch(e){}
     render();
   });
 
