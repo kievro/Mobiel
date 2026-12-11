@@ -173,7 +173,7 @@
     var html = "";
     // Start dienst (briefing/presentatie aan het begin van de dienst): alleen voor beheer, pco en bevelvoerder
     if(rol && ["beheer","pco","bevelvoerder"].indexOf(rol) !== -1){
-      html += '<a class="tegel" href="./dienststart-mobiel-presentatie-v2.html" style="margin-top:6px;border-color:var(--red);flex-direction:row;justify-content:center;gap:16px;padding:22px 14px;"><div class="tegel-icoon">🚨</div><div><div class="tegel-naam" style="font-size:22px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen — om te presenteren</div></div></a>';
+      html += '<a class="tegel" href="./dienststart-web-presentatie.html" style="margin-top:6px;border-color:var(--red);flex-direction:row;justify-content:center;gap:16px;padding:22px 14px;"><div class="tegel-icoon">🚨</div><div><div class="tegel-naam" style="font-size:22px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen — om te presenteren</div></div></a>';
     }
     GROEPEN.forEach(function(g){
       var zichtbaar = g.tegels.filter(function(t){ return !t.rollen || (rol && t.rollen.indexOf(rol) !== -1); });
