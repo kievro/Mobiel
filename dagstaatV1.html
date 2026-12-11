@@ -7164,7 +7164,7 @@ function wireEvents(){
     if(!confirm('Alle wijzigingen worden automatisch al opgeslagen, dus dat is al in orde. Weet je zeker dat je wilt uitloggen?')) return;
     await stopAanwezigheid();
     try{ await supa.auth.signOut(); }catch(err){ console.warn('Uitloggen bij Supabase mislukt (gaat lokaal wel door):', err); }
-    try{ localStorage.removeItem('dp_laatste_persoon_id'); }catch(err){}
+    try{ localStorage.removeItem('dp_laatste_persoon_id'); localStorage.removeItem('brw-mobiel-ingelogd-persoon'); }catch(err){}
     location.reload();
   });
   document.getElementById('btnSettings').addEventListener('click', openSettings);
@@ -8161,7 +8161,7 @@ function vraagInlog(){
           try{ await supa.auth.setSession({access_token: uitkomst.access_token, refresh_token: uitkomst.refresh_token}); }
           catch(err){ console.error('Sessie instellen mislukt (app werkt nog wel door):', err); }
         }
-        try{ localStorage.setItem('dp_laatste_persoon_id', persoon.id); }catch(err){}
+        try{ localStorage.setItem('dp_laatste_persoon_id', persoon.id); localStorage.setItem('brw-mobiel-ingelogd-persoon', persoon.id); }catch(err){}
         if(uitkomst.moetWijzigen) toonNieuwePincode(persoon);
         else resolve(persoon);
       });
@@ -8196,8 +8196,21 @@ function vraagInlog(){
     let laatsteId = null;
     try{ laatsteId = localStorage.getItem('dp_laatste_persoon_id'); }catch(e){}
     const laatstePersoon = laatsteId ? getPersoon(laatsteId) : null;
-    if(laatstePersoon) toonPincodeInvoer(laatstePersoon);
-    else toonNaamKiezer();
+    // Eén keer inloggen: is er via de hub al ingelogd (echte sessie + dezelfde persoon), dan geen pincode meer vragen.
+    (async ()=>{
+      try{
+        const hubId = localStorage.getItem('brw-mobiel-ingelogd-persoon');
+        const hubPersoon = hubId ? getPersoon(hubId) : null;
+        if(hubPersoon && supa){
+          const s = await supa.auth.getSession();
+          const u = s && s.data && s.data.session && s.data.session.user;
+          const sid = u && ((u.app_metadata && u.app_metadata.persoon_id) || (u.user_metadata && u.user_metadata.persoon_id));
+          if(sid === hubId){ try{ localStorage.setItem('dp_laatste_persoon_id', hubId); }catch(e){} resolve(hubPersoon); return; }
+        }
+      }catch(e){}
+      if(laatstePersoon) toonPincodeInvoer(laatstePersoon);
+      else toonNaamKiezer();
+    })();
   });
 }
 function getPersoonNaam(id){ const p = State.personen.find(x=>x.id===id); return p ? p.naam : id; }
