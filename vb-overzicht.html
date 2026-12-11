@@ -48,7 +48,7 @@
 <body>
 
   <div class="topbar">
-    <div class="brand">Aankomende oefeningen<small>Brandweer Gelderland-Midden — voor relatiebeheerder(s) Vakbekwaam</small></div>
+    <div class="brand">Aankomende oefeningen<small>Brandweer VGGM — voor relatiebeheerder(s) Vakbekwaam</small></div>
     <div class="venster-info" id="vensterInfo">Bezig met laden…</div>
   </div>
 
@@ -65,7 +65,7 @@
   <div class="footer-note" id="footerNote"></div>
 
 <script>
-  // Vervang dit door de daadwerkelijke URL van de vb-overzicht Edge Function na het deployen.
+  // Adres van de database-functie vb-overzicht (openbaar, zonder inlog: geeft alleen aankomende oefeningen, geen namen).
   var FUNCTIE_URL = "https://iyquepqubfqrhybriqif.supabase.co/functions/v1/vb-overzicht";
 
   var ALLE_OEFENINGEN = [];
@@ -189,5 +189,7 @@
   laadData();
   setInterval(laadData, 5*60*1000); // elke 5 minuten verversen
 </script>
+<a id="hubKnop" href="./webindex.html" title="Terug naar de hub" style="position:fixed;left:12px;bottom:12px;z-index:900;background:#232B34;border:1px solid #2E3843;color:#EDEFF1;text-decoration:none;font:700 13px/1 'Barlow Condensed',Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:9px 13px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.35);">⌂ Hub</a>
+<style>@media print{#hubKnop{display:none !important;}}</style>
 </body>
 </html>
