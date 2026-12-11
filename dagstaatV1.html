@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dagplanning Brandweer · v22 nov 2026 B</title>
+<title>Dagplanning Brandweer · v9 dec 2026 – C-quential import v7</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚒</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -12,6 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="./herlaad.js"></script>
 <script src="./begroeting.js"></script>
+<script src="./oefdoc.js"></script>
 <script src="./foto.js"></script>
 <style>
 :root{
@@ -488,7 +489,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
 
   <section id="tab-dashboard" class="hidden"><div id="dashboardGrid"></div></section>
 
-  <section id="tab-voertuigindeling" class="hidden"><div id="voertuigGrid"></div></section>
+  <section id="tab-voertuigindeling" class="hidden"><div id="cqToolbar" class="hidden" style="margin-bottom:14px;"><button class="btn primary" type="button" id="cqOpen">⬇ Importeren vanuit C-quential</button> <span class="hint">Ede Stad · Arnhem Noord · Arnhem Zuid</span></div><div id="voertuigGrid"></div></section>
   <section id="tab-voertuigcontrole" class="hidden"><div id="voertuigcontroleOverzicht"></div></section>
 
   <section id="tab-planning"><div class="planning-wrap" id="planningGrid"></div></section>
@@ -510,6 +511,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
     </nav>
 
     <div id="oefSubRooster">
+      <div id="oefWachtrijBanner"></div>
       <div class="filters-row">
         <select id="oefFilterPost"><option value="">Alle posten</option></select>
         <select id="oefFilterPloeg"><option value="">Alle ploegen</option></select>
@@ -522,6 +524,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
         <input type="file" id="oefDocImportFile" accept=".xlsx,.xls" class="hidden">
         <input type="file" id="oefJaarImportFile" accept=".xlsx,.xls" class="hidden">
         <button class="btn ghost" id="btnOefExport">⬇ Exporteren</button>
+        <a class="btn ghost" href="./oefeningen.html" title="De oefeningenpagina: dezelfde oefeningen, met Excel inladen en exporteren" style="text-decoration:none;">Oefeningenpagina ›</a>
         <button class="btn primary" id="btnAddOefening" style="margin-left:auto;">+ Oefening toevoegen</button>
       </div>
       <div class="table-wrap-scroll">
@@ -683,7 +686,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 if(supa && window.Foto) Foto.koppel(supa, document);
 if(window.Herlaad && supa) Herlaad.start(supa, { app: 'dagstaat', veilig: function(){ var m = document.getElementById('modalOverlay'); return (!m || m.classList.contains('hidden')) && !(typeof State !== 'undefined' && State && State.opslaanBezig); } });
-const APP_VERSIE = '22 nov 2026 B';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
+const APP_VERSIE = '9 dec 2026 – C-quential import v7';   // zelfde label als in de titel van het tabblad; ook zichtbaar in de kop en bij wie online is
 
 // Pas dit aan zodra bekend is waar PloegCompleet definitief gehost wordt (bijv. een
 // submap naast Dagstaat op dezelfde NAS, of een heel ander adres). Relatief pad
@@ -705,6 +708,7 @@ function normSpecLijst(lijst){ const uit = []; (lijst || []).forEach(x=>{ const 
 const PLOEGCOMPLEET_URL = './ploegcompleet.html';
 const ROL_TOEGANG = {
   manschap:     {label:'Manschap',     tabs:['dashboard'], instellingen:false, gebruikersbeheer:false},
+  oefenplanner: {label:'Oefenplanner', tabs:['dashboard','planning','oefenrooster'], instellingen:false, gebruikersbeheer:false},
   instructeur:  {label:'Instructeur',  tabs:['dashboard','planning','oefenrooster'], instellingen:false, gebruikersbeheer:false},
   bevelvoerder: {label:'Bevelvoerder', tabs:['dashboard','voertuigindeling','voertuigcontrole','planning','overdracht','oefenrooster','diensten'], instellingen:false, gebruikersbeheer:false},
   pco:          {label:'PCO',          tabs:['dashboard','voertuigindeling','voertuigcontrole','planning','overdracht','oefenrooster','diensten','personeel'], instellingen:false, gebruikersbeheer:false},
@@ -853,7 +857,7 @@ function setCel(dag, personId, kolomId, data){
 }
 
 /* ---------- state ---------- */
-const APP_VERSIE_DATUM = "7 november 2026"; // pas deze regel aan bij elke nieuwe versie die je installeert
+const APP_VERSIE_DATUM = "9 december 2026"; // pas deze regel aan bij elke nieuwe versie die je installeert
 
 const State = {
   config:null, personen:[], dag:null, log:[], oefeningen:[],
@@ -1061,10 +1065,12 @@ async function loadAll(overslaanDag){
     if(emailsGewijzigd){ await savePersonen({ids: emailIds}); await addLog(`E-mailadressen automatisch gegenereerd voor ${State.personen.length} personen (voornaam.tussenvoegsel.achternaam@vggm.nl).`, null); }
   }
 
-  const voorkeur = await sGet('voorkeur-post', null, false);
-  State.currentPost = (voorkeur && State.config.posten.some(p=>p.id===voorkeur)) ? voorkeur : State.config.posten[0].id;
-
-  if(!overslaanDag) await loadDag(State.currentPost, State.currentDate);
+  // Achtergrondverversing mag nooit de actieve post los van de actieve dag wijzigen.
+  if(!overslaanDag){
+    const voorkeur = await sGet('voorkeur-post', null, false);
+    State.currentPost = (voorkeur && State.config.posten.some(p=>p.id===voorkeur)) ? voorkeur : State.config.posten[0].id;
+    await loadDag(State.currentPost, State.currentDate);
+  }
 
   // (Hier stond een eenmalige opstartregel over roosterdata uit het oorspronkelijke Excelbestand, die telkens werd geschreven
   // als het logboek leeg leek. Er werd niets ingeladen, en bij een niet-leesbaar logboek overschreef ze het echte logboek. Verwijderd.)
@@ -1151,6 +1157,7 @@ async function sGetDagMetRetry(key, pogingen){
 }
 let dagRealtimeChannel = null;
 let dagRealtimeWachtendeUpdate = null;
+let dagLaadGeneratie = 0;
 function isTekstveldActiefBinnenTab(){
   const el = document.activeElement;
   if(!el) return false;
@@ -1162,7 +1169,7 @@ function isTekstveldActiefBinnenTab(){
 function pasBinnenkomendeDagUpdateToe(nieuweWaarde, postId, datumStr){
   const dagData = normaliseerDag(nieuweWaarde);
   const verwerkt = pasRotatieToe(dagData, postId, parseKey(datumStr));
-  if(postId===State.currentPost){
+  if(postId===State.currentPost && datumStr===fmtKey(State.currentDate)){
     State.dag = verwerkt;
     State.dagUpdatedAt[postId+':'+datumStr] = new Date().toISOString();
     if(State.activeTab==='planning' || State.activeTab==='voertuigindeling') render();
@@ -1175,13 +1182,14 @@ function abonneerOpDagRealtime(postId, datumStr){
   if(dagRealtimeChannel){ supa.removeChannel(dagRealtimeChannel); dagRealtimeChannel = null; }
   dagRealtimeWachtendeUpdate = null;
   const key = 'dag:'+postId+':'+datumStr;
-  dagRealtimeChannel = supa.channel('dag-realtime-'+key)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'kv_store', filter: `key=eq.${key}` }, (payload)=>{
-      if(!payload.new || payload.new.value===undefined) return;
+  const kanaal = supa.channel('dag-realtime-'+key);
+  dagRealtimeChannel = kanaal;
+  kanaal.on('postgres_changes', { event: '*', schema: 'public', table: 'kv_store', filter: `key=eq.${key}` }, (payload)=>{
+      if(dagRealtimeChannel!==kanaal || !payload.new || payload.new.value===undefined) return;
       if(isTekstveldActiefBinnenTab()){
         // Nu niet toepassen om lopende invoer niet te verstoren -- bewaren
         // voor zodra het veld de focus verliest.
-        dagRealtimeWachtendeUpdate = { waarde: payload.new.value, postId, datumStr };
+        dagRealtimeWachtendeUpdate = { waarde: payload.new.value, postId, datumStr, kanaal };
         return;
       }
       pasBinnenkomendeDagUpdateToe(payload.new.value, postId, datumStr);
@@ -1193,19 +1201,21 @@ document.addEventListener('focusout', ()=>{
     const w = dagRealtimeWachtendeUpdate; dagRealtimeWachtendeUpdate = null;
     // Klein uitstel zodat een eventuele bijbehorende 'change'/opslaan-actie
     // van het zojuist verlaten veld eerst zijn gang kan gaan.
-    setTimeout(()=>{ if(!isTekstveldActiefBinnenTab()) pasBinnenkomendeDagUpdateToe(w.waarde, w.postId, w.datumStr); }, 300);
+    setTimeout(()=>{ if(dagRealtimeChannel===w.kanaal && !isTekstveldActiefBinnenTab()) pasBinnenkomendeDagUpdateToe(w.waarde, w.postId, w.datumStr); }, 300);
   }
 });
 async function loadDag(postId, date){
-  const key = postId+':'+fmtKey(date);
+  const datumStr = fmtKey(date), key = postId+':'+datumStr;
+  const generatie = ++dagLaadGeneratie;
   const resultaat = await sGetDagMetRetry('dag:'+key);
+  if(generatie!==dagLaadGeneratie || State.currentPost!==postId || fmtKey(State.currentDate)!==datumStr) return;
   State.dagLoadOnzeker = !resultaat.ok;
   const dagData = normaliseerDag(resultaat.data);
-  State.dag = pasRotatieToe(dagData, postId, date);
+  State.dag = pasRotatieToe(dagData, postId, parseKey(datumStr));
   State.dagUpdatedAt[key] = resultaat.updatedAt;
   if(resultaat.ok) State.laatsteOphaling = new Date();
-  abonneerOpDagRealtime(postId, fmtKey(date));
-  laadAndereDagenAchtergrond(date); // niet afwachten: scherm staat meteen, daarna vult 'elders ingezet' zich aan
+  abonneerOpDagRealtime(postId, datumStr);
+  laadAndereDagenAchtergrond(parseKey(datumStr)); // niet afwachten: scherm staat meteen, daarna vult 'elders ingezet' zich aan
 }
 // Checkt of iemand anders deze dag heeft opgeslagen sinds wij 'm voor het
 // laatst inlaadden -- dit voorkomt dat twee mensen die gelijktijdig aan
@@ -2120,6 +2130,61 @@ async function openOefJaarImportModal(file){
   });
 }
 
+// ---------- plaatsingswachtrij: oefeningen die op de oefeningenpagina zijn aangemaakt of verplaatst ----------
+// De oefeningenpagina (oefeningen.html) zet de ids van ploegoefeningen met tijdblokken in kv_store 'oefen-plaatsing-wachtrij'.
+// Hier worden ze met dezelfde routine als bij de import in de dagplanning gezet.
+const OEF_WACHTRIJ_KEY = 'oefen-plaatsing-wachtrij';
+async function leesOefWachtrij(){
+  const r = await supa.from('kv_store').select('value').eq('key', OEF_WACHTRIJ_KEY).maybeSingle();
+  if(r.error) throw r.error;
+  return (r.data && Array.isArray(r.data.value)) ? r.data.value : [];
+}
+async function toonOefWachtrij(){
+  const el = document.getElementById('oefWachtrijBanner'); if(!el) return;
+  let ids = [];
+  try{ ids = await leesOefWachtrij(); }catch(e){ return; }
+  if(!ids.length){ el.innerHTML = ''; return; }
+  const mag = ['beheer','pco','oefenplanner'].includes(State.rolWerkelijk);
+  el.innerHTML = `<div class="load-warning" style="margin-bottom:10px;">⏳ ${ids.length} oefening${ids.length===1?'':'en'} van de oefeningenpagina ${ids.length===1?'moet':'moeten'} nog in de dagplanning worden gezet. ${mag?'<button type="button" class="btn small" id="btnOefWachtrijPlaats">Nu plaatsen</button>':'Vraag beheer of een oefenplanner om dit te doen.'}</div>`;
+  const knop = document.getElementById('btnOefWachtrijPlaats');
+  if(knop) knop.addEventListener('click', ()=>plaatsOefWachtrij(knop));
+}
+async function plaatsOefWachtrij(knop){
+  knop.disabled = true;
+  try{
+    const ids = await leesOefWachtrij();
+    if(!ids.length){ toonOefWachtrij(); return; }
+    const rijen = [];
+    for(let i=0;i<ids.length;i+=100){
+      const { data, error } = await supa.from('oefeningen').select('*').in('id', ids.slice(i,i+100));
+      if(error) throw error; rijen.push(...(data||[]));
+    }
+    const verse = rijen.map(oefeningVanDbRij);
+    verse.forEach(o=>{ const i = State.oefeningen.findIndex(x=>x.id===o.id); if(i>=0) State.oefeningen[i]=o; else State.oefeningen.push(o); });
+    const perDag = new Map();
+    verse.filter(o=>o.ploegId && (o.blokken||[]).length).forEach(o=>{
+      const s = o.postId+':'+o.datum; if(!perDag.has(s)) perDag.set(s, []); perDag.get(s).push(o);
+    });
+    let k = 0, overgeslagen = 0;
+    for(const [, lijstVanDag] of perDag){
+      knop.textContent = `Bezig… dag ${++k} van ${perDag.size}`;
+      const u = await koppelMeerdereOefeningenNaarPlanning(lijstVanDag.map(o=>Object.assign({}, o, {typeId:'t-oef'})));
+      if(u && u.overgeslagen) overgeslagen++;
+    }
+    // klaar: alleen wat hier is verwerkt uit de wachtrij halen (er kan ondertussen iets bijgekomen zijn)
+    const nu = await leesOefWachtrij();
+    const rest = nu.filter(id=>!ids.includes(id));
+    await sSet(OEF_WACHTRIJ_KEY, rest, true);
+    await addLog(`${verse.length} oefening(en) van de oefeningenpagina in de dagplanning gezet (${perDag.size} dag(en)).`, null);
+    render();
+    if(overgeslagen) alert(`Let op: op ${overgeslagen} dag(en) zijn niet alle personen ingepland (vrije dienst of al elders ingezet).`);
+  }catch(err){
+    console.error('[dagplanning] wachtrij plaatsen mislukt:', err);
+    alert('Plaatsen is niet gelukt: '+(err.message||err)+'\n\nDe oefeningen blijven in de wachtrij; probeer het opnieuw.');
+    knop.disabled = false; knop.textContent = 'Opnieuw proberen';
+  }
+}
+
 // Werkt de planning van ÉÉN dag bij met MEERDERE oefeningen tegelijk -- laadt
 // en slaat de dag dus maar één keer op, in plaats van per oefening apart
 // (belangrijk bij een jaarrooster-import met honderden oefeningen).
@@ -2193,202 +2258,8 @@ function oefLeidingWeergave(o, staf){
   if(staf.length) return staf.map(s=>s.naam).join(', ') + (o.leidingTekst && !staf.some(s=>o.leidingTekst.toLowerCase().includes(String(s.naam).split(' ').pop().toLowerCase())) ? ' ('+o.leidingTekst+')' : '');
   return o.leidingTekst || '—';
 }
-// ===OEFDOC-START===
-/* ---------- oefenplanning-document (jaarplanning, bijv. 2027): inlezen, vertalen en vergelijken ----------
-   Het Excel-document is leidend. Elke oefening uit het document krijgt een vaste sleutel (bron_sleutel: post, datum,
-   piket, regel en plek 1-3) en een controlegetal van de inhoud (bron_hash). Bij opnieuw inlezen geldt:
-   - sleutel nog niet bekend: nieuw
-   - sleutel bekend, inhoud in het document veranderd: bijwerken (alleen de velden uit het document)
-   - sleutel bekend, inhoud in het document gelijk: ongemoeid laten (ook als iemand in de app iets heeft aangevuld)
-   - sleutel niet meer in het document en de datum ligt in de toekomst: verwijderen
-   - datum in het verleden: nooit aanraken. */
-function odNorm(s){ return String(s==null?'':s).replace(/\s+/g,' ').trim(); }
-function odHash(tekst){
-  let h1=0xdeadbeef, h2=0x41c6ce57;
-  for(let i=0;i<tekst.length;i++){ const ch=tekst.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
-  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
-  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
-  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
-}
-function odDatum(v){
-  if(v instanceof Date && !isNaN(v)) return fmtKey(v);
-  if(typeof v==='number' && v>20000 && v<80000){ return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,10); }
-  return parseFlexibleDatum(v);
-}
-function odCelTekst(v){
-  if(v instanceof Date && !isNaN(v)) return fmtKey(v);
-  return odNorm(v);
-}
-// "E. Lankwarden" / "J.J. de Graaf" -> persoon uit de personeelslijst, alleen bij een eenduidige treffer.
-// Functies en afspraken ("DI / DPL", "werkplan A-piket", "VB / PI") zijn geen personen en blijven tekst.
-function odZoekPersoon(raw, personen){
-  const t = odNorm(raw);
-  if(!t || /werkplan/i.test(t) || /^(di|dpl|vb|pi)(\s*[\/,+&]\s*(di|dpl|vb|pi))*$/i.test(t)) return null;
-  const m = t.match(/^((?:[A-Za-z]\.\s*)+)\s*(.+)$/);
-  if(!m) return null;
-  const initiaal = m[1].replace(/[^A-Za-z]/g,'')[0].toLowerCase();
-  const achter = m[2].toLowerCase().replace(/[.,]/g,' ').split(/\s+/).filter(Boolean);
-  const kand = personen.filter(p=>{
-    const tokens = String(p.naam||'').toLowerCase().replace(/[.,]/g,' ').split(/\s+/).filter(Boolean);
-    return achter.every(a=>tokens.includes(a)) && tokens.some(tk=>tk[0]===initiaal && !achter.includes(tk));
-  });
-  return kand.length===1 ? kand[0] : null;
-}
-function odDuikCodes(onderwerp){
-  const i = String(onderwerp).search(/BWD/i);
-  if(i<0) return [];
-  const uit = []; const re = /\.(\d{2})/g; let m; const rest = String(onderwerp).slice(i);
-  while((m = re.exec(rest))) { const c = 'BRW-BWD.'+m[1]; if(!uit.includes(c)) uit.push(c); }
-  return uit;
-}
-function odMateriaalSoort(groep){
-  const g = odNorm(groep).toLowerCase();
-  if(/rolcontainer/.test(g)) return 'rolcontainer';
-  if(/wrak/.test(g)) return 'wrakken';
-  if(/overig/.test(g)) return 'overig';
-  return odNorm(groep);
-}
-// aoa = rijen van het tabblad (arrays), ctx = {posten, ploegen, themaInfo, personen}
-function parseOefenplanningDocument(aoa, ctx){
-  const res = {items:[], feestdagen:[], onbekendeCodes:{}, onbekendePosten:{}, onbekendePloegen:{}, materiaalGenegeerd:0, namenGekoppeld:0, namenTekst:0, rijenMetDatum:0, fout:null, bron:null, jaar:null};
-  const kopIdx = aoa.findIndex(r=>Array.isArray(r) && r.some(c=>odNorm(c).toLowerCase()==='datum') && r.some(c=>odNorm(c).toLowerCase()==='piket'));
-  if(kopIdx<0){ res.fout = 'Kon de koptekstrij (met "datum" en "piket") niet vinden.'; return res; }
-  const kop = aoa[kopIdx].map(c=>odNorm(c).toLowerCase());
-  const boven = (aoa[kopIdx-1]||[]).map(odNorm);
-  const onder = (aoa[kopIdx+1]||[]).map(c=>odNorm(c).toLowerCase());
-  const colDatum = kop.indexOf('datum'), colPiket = kop.indexOf('piket'), colPost = kop.indexOf('post');
-  if(colPost<0){ res.fout = 'Kon de kolom "post" niet vinden.'; return res; }
-  const triples = [];
-  kop.forEach((h,c)=>{ if(h==='thema') triples.push({t:c, o:c+1, l:c+2}); });
-  if(!triples.length){ res.fout = 'Kon geen kolommen "thema / onderwerp / oefenleider" vinden.'; return res; }
-  // Materiaalkolommen: in de koptekstrij staat "oefening 1/2/3", erboven de soort, eronder besteld/bevestigd/specificatie.
-  const matGroepen = [];
-  kop.forEach((h,c)=>{
-    const m = h.match(/^oefening\s*(\d)$/);
-    if(!m) return;
-    const kols = [];
-    for(let k=0;k<3;k++){
-      const lab = onder[c+k];
-      if(!lab) break;
-      if(k>0 && /^oefening\s*\d$/.test(kop[c+k]||'')) break;
-      kols.push({c:c+k, label:lab});
-    }
-    if(kols.length) matGroepen.push({slot:parseInt(m[1],10), soort:odMateriaalSoort(boven[c]), kols});
-  });
-  const posten = ctx.posten, personen = ctx.personen||[];
-  const postCache = {};
-  const zoekPost = txt=>{
-    const t = odNorm(txt).toLowerCase(); if(!t) return null;
-    if(t in postCache) return postCache[t];
-    let r = posten.find(p=>p.naam.toLowerCase()===t) || null;
-    if(!r){ const l = posten.filter(p=>p.naam.toLowerCase().includes(t)); if(t.length>=3 && l.length===1) r = l[0]; }
-    return postCache[t]=r;
-  };
-  const zoekPloeg = (postId, letter)=>{
-    const L = String(letter||'').toUpperCase(); if(!L) return null;
-    return ctx.ploegen.find(p=>p.postId===postId && (p.naam.toUpperCase()==='PLOEG '+L || p.naam.toUpperCase()===L || new RegExp('\\s'+L+'$').test(p.naam.toUpperCase()))) || null;
-  };
-  const codeMap = {};
-  Object.keys(ctx.themaInfo||{}).forEach(naam=>{ const i = ctx.themaInfo[naam]; if(i.code) codeMap[odNorm(i.code).toLowerCase()] = Object.assign({naam}, i); });
-  // Teksten die in het document zelf als onderwerp of leider voorkomen: staan die in een materiaalkolom, dan is
-  // dat een per ongeluk gekopieerde cel (in het werkdocument gebeurt dat op een paar plekken) en tellen ze niet mee.
-  const bekendeTeksten = new Set();
-  for(let r=kopIdx+2; r<aoa.length; r++){
-    const rij = aoa[r]; if(!Array.isArray(rij)) continue;
-    triples.forEach(tr=>{ [rij[tr.o], rij[tr.l]].forEach(v=>{ const t = odCelTekst(v); if(t) bekendeTeksten.add(t); }); });
-  }
-  res.materiaalGenegeerdDatums = [];
-  const teller = {}, feestSet = new Set(), ruw = [];
-  for(let r=kopIdx+2; r<aoa.length; r++){
-    const rij = aoa[r]; if(!Array.isArray(rij)) continue;
-    const datum = odDatum(rij[colDatum]); if(!datum) continue;
-    res.rijenMetDatum++;
-    const postTxt = odNorm(rij[colPost]);
-    const piket = odNorm(rij[colPiket]).toUpperCase();
-    const post = zoekPost(postTxt);
-    const sleutelRij = postTxt.toLowerCase()+'|'+datum+'|'+piket;
-    teller[sleutelRij] = (teller[sleutelRij]||0)+1; const regelNr = teller[sleutelRij];
-    const rijItems = [];
-    triples.forEach((tr, idx)=>{
-      const slot = idx+1;
-      const thema = odNorm(rij[tr.t]), onderwerp = odNorm(rij[tr.o]), leider = odNorm(rij[tr.l]);
-      if(!thema && !onderwerp) return;
-      if(!thema){ const k = datum+'|'+onderwerp; if(!feestSet.has(k)){ feestSet.add(k); res.feestdagen.push({datum, naam:onderwerp}); } return; }
-      if(!post){ res.onbekendePosten[postTxt||'(leeg)'] = (res.onbekendePosten[postTxt||'(leeg)']||0)+1; return; }
-      const ploeg = zoekPloeg(post.id, piket);
-      if(!ploeg){ const k = post.naam+' / '+(piket||'(leeg)'); res.onbekendePloegen[k] = (res.onbekendePloegen[k]||0)+1; }
-      const info = codeMap[thema.toLowerCase()];
-      let type = info ? info.type : 'ploeg';
-      if(!info){
-        res.onbekendeCodes[thema] = (res.onbekendeCodes[thema]||0)+1;
-        if(/BWD|^duikoefening/i.test(onderwerp)) type = 'duik';
-      }
-      const themaNaam = info ? info.naam : thema;
-      const code = info ? info.code : thema;
-      const vorm = (/\sth$/i.test(code) || /theorie/i.test(themaNaam)) ? 'theorie' : 'praktijk';
-      // materiaal bij deze plek (oefening 1/2/3)
-      const aanvragen = [];
-      matGroepen.filter(g=>g.slot===slot).forEach(g=>{
-        const a = {soort:g.soort}; let heeft = false;
-        g.kols.forEach(k=>{
-          const w = odCelTekst(rij[k.c]); if(!w) return;
-          if(bekendeTeksten.has(w)){ res.materiaalGenegeerd++; if(!res.materiaalGenegeerdDatums.includes(datum)) res.materiaalGenegeerdDatums.push(datum); return; }  // per ongeluk gekopieerde tekst
-          a[k.label] = w; heeft = true;
-        });
-        if(heeft) aanvragen.push(a);
-      });
-      let oefenleiders = [];
-      const pers = odZoekPersoon(leider, personen);
-      if(pers){ oefenleiders = [{naam:pers.naam, email:pers.email||(typeof genereerEmail==='function'?genereerEmail(pers.naam):'')}]; res.namenGekoppeld++; }
-      else if(leider && !/werkplan/i.test(leider) && !/^(di|dpl|vb|pi)(\s*[\/,+&]\s*(di|dpl|vb|pi))*$/i.test(leider)) res.namenTekst++;
-      rijItems.push({datum, postId:post.id, postTxt, piket, ploegId:ploeg?ploeg.id:null, regelNr, slot, themaCode:code, themaNaam, type, vorm,
-        welke:onderwerp, leiding:leider, oefenleiders, aanvragen,
-        duikCodes: type==='duik' ? odDuikCodes(onderwerp) : [],
-        blokkenThema: (info && info.blokken) ? info.blokken.slice() : []});
-    });
-    // Elke ingevulde kolom (oefening 1, 2 of 3: H-J, L-N, P-R) is een eigen oefening, ook als de tekst gelijk is.
-    rijItems.forEach(it=>{ it.slots = [it.slot]; ruw.push(it); });
-  }
-  // jaar van het document = jaar dat het vaakst voorkomt in de datums
-  const perJaar = {}; ruw.forEach(x=>{ const j = x.datum.slice(0,4); perJaar[j]=(perJaar[j]||0)+1; });
-  res.jaar = Object.keys(perJaar).sort((a,b)=>perJaar[b]-perJaar[a])[0] || null;
-  res.bron = res.jaar ? 'oefenplanning-'+res.jaar : 'oefenplanning';
-  ruw.forEach(x=>{
-    x.sleutel = [res.bron, x.postId, x.datum, x.piket||'-', 'r'+x.regelNr+'s'+x.slots[0]].join('|');
-    // Blokken: de standaardblokken van het thema (het document noemt geen tijden).
-    x.blokken = x.blokkenThema.slice();
-    x.hash = odHash(JSON.stringify([x.datum, x.postId, x.ploegId, x.themaCode, x.welke, x.leiding, x.aanvragen, x.type, x.slots]));
-  });
-  res.items = ruw;
-  return res;
-}
-// Vergelijkt het document met wat al in de app staat. bestaandPloeg = State.oefeningen, bestaandDuik = duik_oefeningen-rijen.
-function vergelijkOefenplanningDocument(parsed, bestaandPloeg, bestaandDuik, vandaagKey){
-  const dv = {nieuw:[], gewijzigd:[], ongewijzigd:[], verwijderen:[], verleden:0, duikUitgevoerdBlijft:0};
-  const pMap = new Map(bestaandPloeg.filter(o=>o.bron===parsed.bron && o.bronSleutel).map(o=>[o.bronSleutel,o]));
-  const dMap = new Map(bestaandDuik.filter(o=>o.bron===parsed.bron && o.bron_sleutel).map(o=>[o.bron_sleutel,o]));
-  const inDoc = new Set(parsed.items.map(x=>x.sleutel));
-  parsed.items.forEach(it=>{
-    if(it.datum < vandaagKey){ dv.verleden++; return; }
-    const eigen = it.type==='duik' ? dMap : pMap, ander = it.type==='duik' ? pMap : dMap;
-    const ex = eigen.get(it.sleutel);
-    const exAnder = ander.get(it.sleutel);
-    if(exAnder) dv.verwijderen.push({soort: it.type==='duik' ? 'ploeg' : 'duik', rij:exAnder, reden:'type veranderd'});
-    if(!ex) dv.nieuw.push(it);
-    else {
-      const hashOud = it.type==='duik' ? ex.bron_hash : ex.bronHash;
-      if(hashOud!==it.hash) dv.gewijzigd.push({item:it, bestaand:ex}); else dv.ongewijzigd.push(it);
-    }
-  });
-  pMap.forEach((o,k)=>{ if(!inDoc.has(k) && o.datum>=vandaagKey) dv.verwijderen.push({soort:'ploeg', rij:o, reden:'niet meer in het document'}); });
-  dMap.forEach((o,k)=>{
-    if(inDoc.has(k) || o.datum<vandaagKey) return;
-    if(o.uitgevoerd){ dv.duikUitgevoerdBlijft++; return; }
-    dv.verwijderen.push({soort:'duik', rij:o, reden:'niet meer in het document'});
-  });
-  return dv;
-}
-// ===OEFDOC-END===
+// Het inlezen/vergelijken van het oefenplanning-document staat in ./oefdoc.js (gedeeld met oefeningen.html).
+
 
 // ===OEFDOC-UI-START===
 function oefeningVanDbRij(r){
@@ -2410,6 +2281,7 @@ async function haalRijenMetBron(tabel){
 }
 function odThemaTekst(thema, welke){ return welke ? `${thema} — ${welke}` : thema; }
 async function openOefDocImportModal(file){
+  if(typeof parseOefenplanningDocument!=='function'){ alert('Het bestand oefdoc.js is niet geladen. Zet oefdoc.js in dezelfde map als deze pagina en ververs de pagina.'); return; }
   if(typeof XLSX==='undefined'){ alert('Kon de Excel-bibliotheek niet laden (geen internetverbinding?). Probeer het later opnieuw.'); return; }
   const probe = await supa.from('oefeningen').select('bron_sleutel').limit(1);
   if(probe.error){ alert('De database heeft de nieuwe kolommen nog niet.\n\nVoer eerst sql-oefenplanning/1-oefenplanning-document.sql uit in de SQL Editor van Supabase, ververs daarna deze pagina en probeer het opnieuw.'); return; }
@@ -2421,7 +2293,7 @@ async function openOefDocImportModal(file){
     const naam = wb.SheetNames.find(n=>/oefenplanning|oefenjaar/i.test(n)) || wb.SheetNames[0];
     aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:'', cellDates:true});
   }catch(err){ alert('Kon het bestand niet lezen: '+err.message); return; }
-  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:State.themaInfo||{}, personen:State.personen});
+  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:State.themaInfo||{}, personen:State.personen, genereerEmail});
   if(parsed.fout){ alert('Dit lijkt niet het oefenplanning-document: '+parsed.fout); return; }
   let bestaandPloeg, bestaandDuik;
   try{
@@ -2488,7 +2360,7 @@ async function voerOefDocImportUit(parsed, dv, melding){
   dv.nieuw.filter(i=>i.type!=='duik').forEach(it=>{
     nieuwPloeg.push({id:uid(), datum:it.datum, postId:it.postId, ploegId:it.ploegId, thema:it.themaNaam, welkeOefening:it.welke, oefenkaartNummer:'',
       vorm:it.vorm, ruimteGereserveerd:false, oefenleidingType:'intern', oefenleiders:it.oefenleiders, blokken:it.blokken.slice(),
-      bijzonderheden:'', materialen:[], bijlagen:[], themaCode:it.themaCode, bron:parsed.bron, bronSleutel:it.sleutel, bronHash:it.hash,
+      bijzonderheden:it.bijz||'', materialen:[], bijlagen:[], themaCode:it.themaCode, bron:parsed.bron, bronSleutel:it.sleutel, bronHash:it.hash,
       leidingTekst:it.leiding, materiaalAanvragen:it.aanvragen});
   });
   dv.gewijzigd.filter(g=>g.item.type!=='duik').forEach(g=>{
@@ -2497,6 +2369,7 @@ async function voerOefDocImportUit(parsed, dv, melding){
     const codeGewijzigd = ex.themaCode !== it.themaCode;
     Object.assign(ex, {datum:it.datum, postId:it.postId, ploegId:it.ploegId, thema:it.themaNaam, themaCode:it.themaCode, welkeOefening:it.welke,
       oefenleiders:it.oefenleiders, leidingTekst:it.leiding, materiaalAanvragen:it.aanvragen, bronHash:it.hash});
+    if(it.bijz) ex.bijzonderheden = it.bijz;   // alleen overschrijven als het document er iets over zegt
     if(codeGewijzigd){ ex.vorm = it.vorm; ex.blokken = it.blokken.slice(); }
     wijzigPloeg.push(ex);
   });
@@ -4317,6 +4190,7 @@ function rebuildOefPloegFilterOptions(){
 }
 function renderOefenrooster(){
   const cfg = State.config;
+  toonOefWachtrij();
   if(document.getElementById('oefFilterPost').dataset.built!=='1'){
     rebuildOefFilterOptions();
     document.getElementById('oefFilterPost').dataset.built='1';
@@ -4989,7 +4863,7 @@ function closeModal(){ document.getElementById('modalOverlay').classList.add('hi
    registratie (werkenonderoverdruk.nl) blijven volledig bestaan en leidend.
    Bron normen: Brancherichtlijn blijvende vakbekwaamheid Brandweerduiker en
    Duikploegleider (Brandweer Nederland, maart 2026). */
-const DUIK_INVOEREN_ROLLEN = ['instructeur','pco','beheer'];
+const DUIK_INVOEREN_ROLLEN = ['instructeur','oefenplanner','pco','beheer'];
 const DUIK_BEHEER_ROLLEN = ['pco','beheer'];
 const DUIK_FUNCTIE_LABEL = {BWD:'Brandweerduiker', DPL:'Duikploegleider'};
 const DUIK_CAT_LABEL = {theorie:'Theorie', virtueel:'Virtueel en casuïstiek', praktijk_basis:'Praktijk basiseisen', praktijk_regio:'Praktijk regio-specifiek', praktijk_situatie:'Praktijk situatie-specifiek'};
@@ -5952,7 +5826,291 @@ async function haalVerdelingTelling(postId){
   }catch(err){ console.warn('[dagplanning] verdelingtelling kon niet worden opgehaald:', err && err.message); }
   return telling;
 }
+/* ---------- C-quential: lokale roosterimport (alle drie posten) ---------- */
+const CQ_EDE_POSITIES = {
+  '300':['TS BV','TS Bevelvoerder','Bevelvoerder'], '301':['TS CH','TS Chauffeur'],
+  '302':['MS 1','TS Manschap 1','Manschap 1'], '303':['MS 2','TS Manschap 2','Manschap 2'],
+  '304':['MS 3','TS Manschap 3','Manschap 3'], '305':['MS 4','TS Manschap 4','Manschap 4'],
+  '310':['HW BD','HW B','HW Bedienaar'], '311':['HW CH','HW Chauffeur'],
+  '316':['HV BD','HV B','HV Bedienaar'], '317':['HV CH','HV Chauffeur'],
+  '320':['FRB CH','FRB Chauffeur'], '321':['FRB MS','FRB M','FRB Manschap'],
+  '340':['Lima','Inzetleider (Lima)'], '341':['Papa','Plotter (Papa)'],
+  '342':['Gaspak 1','Gaspakdrager 1'], '343':['Gaspak 2','Gaspakdrager 2'],
+  '344':['Gaspak 3','Gaspakdrager 3'], '345':['Gaspak 4','Gaspakdrager 4'],
+  '325':['Corvee'], '326':['Algemene dienst'], '331':['Reserve 2','Res 2']
+};
+const CQ_BRON_LABELS = {'300':'Bevelv.','301':'Chauffeur','302':'Manschap 1','303':'Manschap 2','304':'Manschap 3','305':'Manschap 4','310':'HW B','311':'HW Ch','316':'HV B','317':'HV Ch','320':'FRB ch','321':'FRB m','340':'Inzetleider (Lima)','341':'Plotter (Papa)','342':'Gaspakdrager 1','343':'Gaspakdrager 2','344':'Gaspakdrager 3','345':'Gaspakdrager 4','325':'Corvee','326':'Algemene dienst','331':'Res 2'};
+// Roostercodes uit de gecontroleerde C-quential-pagina's. Geen afleiding op basis van getallen.
+function cqGedeeldePosities(codes){
+  return Object.fromEntries(Object.entries(codes).map(([code,ede])=>[code,CQ_EDE_POSITIES[ede]]));
+}
+function cqGedeeldeLabels(codes){
+  return Object.fromEntries(Object.entries(codes).map(([code,ede])=>[code,CQ_BRON_LABELS[ede]]));
+}
+const CQ_NOORD_CODES={'100':'300','101':'301','102':'302','103':'303','104':'304','105':'305','110':'310','111':'311','112':'316','113':'317','116':'320','117':'321','120':'325','121':'326'};
+const CQ_ZUID_CODES={'200':'300','201':'301','202':'302','203':'303','204':'304','205':'305','210':'310','211':'311','216':'320','217':'321','225':'325','226':'326'};
+const CQ_ROOSTERS={
+  '8':{postId:'post1',naam:'Arnhem Noord',naamPatroon:/^(?:post\s+)?arnhem[\s-]+noord$/i,posities:cqGedeeldePosities(CQ_NOORD_CODES),labels:cqGedeeldeLabels(CQ_NOORD_CODES)},
+  '9':{postId:'post2',naam:'Arnhem Zuid',naamPatroon:/^(?:post\s+)?arnhem[\s-]+zuid$/i,posities:{...cqGedeeldePosities(CQ_ZUID_CODES),'220':['DPL','Duikploegleider'],'221':['Duiker 1'],'222':['Duiker 2'],'223':['Ass DPL','Ass. DPL','Assistent duikploegleider','Ass. duikploegleider']},labels:{...cqGedeeldeLabels(CQ_ZUID_CODES),'220':'Dpl','221':'Duiker 1','222':'Duiker 2','223':'Ass. Dpl'}},
+  '10':{postId:'post3',naam:'Ede Stad',naamPatroon:/^(?:post\s+)?ede[\s-]+stad$/i,posities:CQ_EDE_POSITIES,labels:CQ_BRON_LABELS}
+};
+function cqRooster(id){
+  if(!Object.hasOwn(CQ_ROOSTERS,String(id)))throw Error('Onbekend C-quential-rooster: '+String(id)+'. Alleen 8 (Noord), 9 (Zuid) en 10 (Ede) zijn gekoppeld.');
+  return CQ_ROOSTERS[String(id)];
+}
+function cqDoelPost(rooster){
+  const post=State.config.posten.find(p=>p.id===rooster.postId);
+  if(!post||!rooster.naamPatroon.test(String(post.naam).trim().replace(/\s+/g,' ')))throw Error('Post-ID of naam voor '+rooster.naam+' wijkt af. Controleer de postinstellingen. Niets wordt opgeslagen.');
+  return post.id;
+}
+function cqNaam(s){return String(s||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');}
+function cqMagImporteren(){return ['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk) && State.rol===State.rolWerkelijk && !!State.ingelogdPersoon;}
+// Reservevelden verschijnen in C-quential soms pas wanneer ze nodig zijn.
+// Herken uitsluitend expliciet benoemde Reserve 1 t/m 4; nooit een onbekende voertuigfunctie raden.
+function cqBronRooster(bron){
+  const vast=cqRooster(bron.rooster_id);
+  const rooster={...vast,posities:{...vast.posities},labels:{...vast.labels}};
+  const reserveCodes=new Map();
+  for(const [code,label] of Object.entries(vast.labels)){
+    const m=cqNaam(label).match(/^(?:res\.?|reserve)\s*([1-4])$/);
+    if(m)reserveCodes.set(m[1],code);
+  }
+  for(const r of bron.posities){
+    if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!/^\d+$/.test(r.positie_id)||typeof r.functie!=='string'||!r.functie.trim()||r.functie.length>150)throw Error('Ongeldig positieveld of dagdeel in bron. Niets wordt opgeslagen.');
+    const code=r.positie_id;
+    if(Object.hasOwn(vast.posities,code))continue;
+    const m=cqNaam(r.functie).match(/^(?:res\.?|reserve)\s*([1-4])$/);
+    if(!m)throw Error(rooster.naam+' · onbekende functiecode '+code+' ('+r.functie+') / '+r.dagdeel+'. Niets wordt opgeslagen.');
+    const n=m[1];
+    if(reserveCodes.has(n)&&reserveCodes.get(n)!==code)throw Error('Meerdere broncodes voor Reserve '+n+'. Controleer de indeling.');
+    if(Object.hasOwn(rooster.posities,code)&&!rooster.posities[code].includes('Reserve '+n))throw Error('Afwijkende reservefunctie bij positie '+code+'.');
+    reserveCodes.set(n,code);
+    rooster.posities[code]=['Reserve '+n,'Res '+n,'Res. '+n];
+    rooster.labels[code]=r.functie;
+  }
+  return rooster;
+}
+function cqParse(tekst){
+  if(tekst.length>250000) throw Error('De invoer is te groot. Exporteer één dienst.');
+  let d;try{d=JSON.parse(tekst);}catch(e){throw Error('Ongeldige of afgekorte JSON. Gebruik de volledige kopieerknop van de bookmarklet.');}
+  if(!d || typeof d!=='object' || Array.isArray(d)) throw Error('Ongeldige brongegevens.');
+  cqRooster(d.rooster_id);
+  if(typeof d.datum!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.datum)||fmtKey(parseKey(d.datum))!==d.datum) throw Error('Ongeldige dienstdatum in C-quential.');
+  if(!Array.isArray(d.posities)||!d.posities.length) throw Error('Geen positievelden ontvangen. Kopieer de volledige voertuigindeling opnieuw.');
+  if(d.posities.length>200)throw Error('Ongebruikelijk grote bronindeling ('+d.posities.length+' velden). Exporteer één dienst.');
+  const rooster=cqBronRooster(d);
+  const gezien=new Set(), bronNamen=new Map();
+  for(const r of d.posities){
+    if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!Object.hasOwn(rooster.posities,r.positie_id)) throw Error('Onbekend dagdeel of positie. Import gestopt.');
+    const k=r.dagdeel+':'+r.positie_id;
+    if(gezien.has(k)) throw Error('Dubbele positie: '+k); gezien.add(k);
+    const bronLabel=cqNaam(r.functie), verwachtLabel=cqNaam(rooster.labels[r.positie_id]);
+    const reserveNum=label=>label.match(/^(?:res\.?|reserve)\s*([1-4])$/)?.[1];
+    if(bronLabel!==verwachtLabel&&!(reserveNum(bronLabel)&&reserveNum(bronLabel)===reserveNum(verwachtLabel))) throw Error('Afwijkende bronfunctie bij positie '+r.positie_id+': '+String(r.functie));
+    if(typeof r.medewerker_id!=='string'||!/^\d+$/.test(r.medewerker_id)||typeof r.naam!=='string'||r.naam.length>200|| (r.medewerker_id==='0'?!!r.naam.trim():!r.naam.trim())) throw Error('Ongeldige medewerker bij '+k);
+    if(r.medewerker_id!=='0'){
+      if(bronNamen.has(r.medewerker_id)&&bronNamen.get(r.medewerker_id)!==cqNaam(r.naam)) throw Error('Een C-quential-ID heeft meerdere namen.');
+      bronNamen.set(r.medewerker_id,cqNaam(r.naam));
+    }
+  }
+  for(const deel of ['Dag','Nacht']){
+    if(!d.posities.some(r=>r.dagdeel===deel)) throw Error('Geen positievelden voor '+deel+'. Exporteer beide dagdelen.');
+  }
+  return d;
+}
+function cqFunctieMap(postId, bron){
+  const rooster=cqBronRooster(bron);
+  if(cqDoelPost(rooster)!==postId)throw Error('Bronrooster en doelpost komen niet overeen.');
+  const flat=functiesFlatVoorPost(postId), map={}, gebruikt=new Set();
+  for(const [code,aliases] of Object.entries(rooster.posities)){
+    if(!bron.posities.some(r=>r.positie_id===code)) continue;
+    const matches=flat.filter(f=>aliases.some(a=>cqNaam(a)===cqNaam(f.naam)));
+    if(matches.length!==1||gebruikt.has(matches[0].id)||flat.filter(f=>f.id===matches[0].id).length!==1) throw Error('Functie niet eenduidig gekoppeld: '+rooster.labels[code]+' ('+code+'). Controleer de voertuigfuncties in Instellingen.');
+    map[code]=matches[0]; gebruikt.add(matches[0].id);
+  }
+  return map;
+}
+function cqMaakVoorstel(bron, basis, map, wisLeeg, koppelingen){
+  const rooster=cqBronRooster(bron);
+  const dag=JSON.parse(JSON.stringify(basis)), regels=[], fouten=[], meldingen=new Set(), aanwezig=new Map(), gebruikt=new Map();
+  const naamVan=id=>{const p=State.personen.find(p=>p.id===id)||(dag.extraPersonen||[]).find(p=>p.personId===id||p.id===id);return id?(p?.naam||String(id)):'— leeg —';};
+  for(const deel of ['Dag','Nacht']){
+    const ontbrekend=Object.keys(rooster.posities).filter(code=>!bron.posities.some(r=>r.dagdeel===deel&&r.positie_id===code));
+    if(ontbrekend.length) meldingen.add(deel+' / niet in bron: '+ontbrekend.map(code=>rooster.labels[code]).join(', ')+'. Bestaande toewijzingen blijven behouden.');
+  }
+  for(const r of bron.posities){
+    const deel=r.dagdeel==='Dag'?'dag':'avond', f=map[r.positie_id], oud=dag.voertuigIndeling[deel][f.id]||'';
+    let nieuw='', status='', fout='';
+    if(r.medewerker_id==='0') {nieuw=wisLeeg?'':oud;status=oud?(wisLeeg?'Leegmaken':'Leeg in bron; behouden'):'Leeg';}
+    else {
+      const candidates=State.personen.filter(p=>cqNaam(p.naam)===cqNaam(r.naam));
+      const p=koppelingen[r.medewerker_id]?State.personen.find(p=>p.id===koppelingen[r.medewerker_id]):candidates.length===1?candidates[0]:null;
+      if(!p) fout='Naam niet eenduidig gekoppeld';
+      else {
+        nieuw=p.id;
+        if(gebruikt.has(p.id)&&gebruikt.get(p.id)!==r.medewerker_id) fout='Twee bronmedewerkers aan dezelfde persoon gekoppeld';
+        gebruikt.set(p.id,r.medewerker_id); aanwezig.set(p.id,p);
+        if(volledigElders(eldersIngezet(dag,State.currentPost)[p.id])) fout='Medewerker staat volgens Dagstaat volledig elders ingezet';
+        const vereist=FUNCTIE_SPECIALISME_MAP[f.naam];
+        if(vereist&&!(p.specialismen||[]).includes(vereist)) meldingen.add(p.naam+': controleer specialisme '+vereist+' ('+f.naam+').');
+        if(isVrijeDienstPersoon(dag,p.id)) meldingen.add(p.naam+': staat in Dagstaat op Vrije dienst. Controleer de planning.');
+      }
+      status=fout?'Niet gekoppeld':oud===nieuw?'Ongewijzigd':oud?'Wijzigen':'Invullen';
+    }
+    if(fout) fouten.push(r.dagdeel+' / '+f.naam+': '+fout);
+    regels.push({r,deel,f,oud,nieuw,oudNaam:naamVan(oud),nieuwNaam:fout?r.naam:naamVan(nieuw),status,fout});
+  }
+  for(const p of aanwezig.values()){
+    const resultaat=zetPersoonInDag(dag,p);
+    if(resultaat==='toegevoegd') meldingen.add(p.naam+': wordt als extra medewerker toegevoegd.');
+    if(resultaat==='hersteld') meldingen.add(p.naam+': wordt weer aanwezig gezet (stond als afwezig).');
+    if(!dag.cellen[p.id]) dag.cellen[p.id]={};
+    if(!dag.cellen[p.id].briefing) dag.cellen[p.id].briefing={tekst:'Briefing & voertuigcontrole',typeId:'t-con'};
+  }
+  for(const x of regels){
+    if(x.fout||x.oud===x.nieuw) continue;
+    if(x.oud){dag.voertuigWijzigingen ||= {dag:{},avond:{}};dag.voertuigWijzigingen[x.deel] ||= {};dag.voertuigWijzigingen[x.deel][x.f.id]={vorigeNaam:x.oudNaam,tijdstip:new Date().toISOString()};}
+    if(x.nieuw) dag.voertuigIndeling[x.deel][x.f.id]=x.nieuw; else delete dag.voertuigIndeling[x.deel][x.f.id];
+  }
+  return {dag,regels,fouten,meldingen:[...meldingen],wijzigingen:regels.filter(x=>!x.fout&&x.oud!==x.nieuw).length,personen:aanwezig.size};
+}
+// Na de bevestigde opslag nooit een dagobject aan een andere post/datum koppelen.
+async function cqHerlaadNaImport(post, datum, opgeslagenDag, stamp){
+  const cacheKey=post+':'+datum;
+  const generatie=++dagLaadGeneratie;
+  State.currentPost=post;
+  State.currentDate=parseKey(datum);
+  State.calendarOpen=false;State.calendarViewMonth=null;
+  // De laatst bevestigde opslag is de veilige terugval als de herlezing mislukt.
+  State.dag=JSON.parse(JSON.stringify(opgeslagenDag));
+  State.dagUpdatedAt[cacheKey]=stamp;
+  State.dagLoadOnzeker=true;
+  // Voorkeur is uitsluitend lokaal, geen tweede databasewijziging.
+  try{localStorage.setItem('dp_voorkeur-post',JSON.stringify(post));}catch(e){console.warn('Postvoorkeur kon niet lokaal worden bewaard.',e);}
+  document.getElementById('filterPost').dataset.built='0';
+  // Oude realtime-events mogen de bevestigde opslag niet terugdraaien.
+  const oudKanaal=dagRealtimeChannel;
+  dagRealtimeChannel=null;dagRealtimeWachtendeUpdate=null;
+  if(oudKanaal){try{supa.removeChannel(oudKanaal);}catch(e){console.warn(e);}}
+  const r=await sGetDagMetRetry('dag:'+cacheKey);
+  if(generatie!==dagLaadGeneratie||State.currentPost!==post||fmtKey(State.currentDate)!==datum)throw Error('De schermcontext is intussen gewijzigd.');
+  let herladen=false;
+  if(r.ok&&r.data&&typeof r.data==='object'&&r.data.cellen&&!r.data.blokken){
+    const dag=normaliseerDag(r.data);
+    if(!dag.ploegAanDienst)dag.ploegAanDienst=ploegVoorRotatie(post,State.currentDate);
+    if(ploegenVanPost(post).some(p=>p.id===dag.ploegAanDienst)){
+      State.dag=dag;
+      State.dagUpdatedAt[cacheKey]=r.updatedAt;
+      State.laatsteOphaling=new Date();State.dagLoadOnzeker=false;herladen=true;
+    }
+  }
+  abonneerOpDagRealtime(post,datum);
+  laadAndereDagenAchtergrond(parseKey(datum));
+  render();
+  return herladen;
+}
+function openCqImport(){
+  if(!cqMagImporteren()){alert('Import alleen beschikbaar voor BV, PCO en beheer.');return;}
+  let post=State.currentPost, datum=fmtKey(State.currentDate), key='dag:'+post+':'+datum;
+  const box=document.getElementById('modalBox');box.classList.add('wide');
+  box.innerHTML=`<div class="modal-head"><h3>C-quential · voertuigindeling importeren</h3><button class="modal-close" type="button" id="cqSluit">✕</button></div><p id="cqDoel"><strong>Post en datum worden automatisch uit C-quential gekozen.</strong></p><p class="hint">Ede Stad, Arnhem Noord en Arnhem Zuid. Dagstaat probeert het klembord te lezen. Lukt dat niet, plak dan de volledige JSON (Ctrl+V). Alleen na controle en bevestiging wordt opgeslagen.</p><div class="field"><label for="cqInvoer">Roostergegevens (JSON)</label><textarea id="cqInvoer" rows="5" placeholder="Plak met Ctrl+V"></textarea></div><label style="display:block;font-size:13px;margin:10px 0"><input type="checkbox" id="cqWisLeeg"> Ook bestaande toewijzingen wissen als de bronpositie leeg is</label><div class="modal-actions"><button class="btn primary" type="button" id="cqLees">Controleer import</button></div><div id="cqResultaat" aria-live="polite"></div>`;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+  const sluit=box.querySelector('#cqSluit'), invoer=box.querySelector('#cqInvoer'), lees=box.querySelector('#cqLees'), wis=box.querySelector('#cqWisLeeg'), uit=box.querySelector('#cqResultaat');
+  let bron=null,basis=null,versie=null, bestaat=false,map=null,voorstel=null,koppelingen=Object.create(null),bezig=false;
+  const context=()=>cqMagImporteren()&&State.currentPost===post&&fmtKey(State.currentDate)===datum&&box.contains(uit)&&!document.getElementById('modalOverlay').classList.contains('hidden');
+  function toonFout(e){uit.innerHTML='<div class="load-warning" style="margin-top:12px">'+esc(e.message||e)+'</div>';}
+  function teken(){
+    if(!bron||!basis)return;
+    try{
+      voorstel=cqMaakVoorstel(bron,basis,map,wis.checked,koppelingen);
+      const onbekend=new Map();for(const r of bron.posities){if(r.medewerker_id!=='0'&&State.personen.filter(p=>cqNaam(p.naam)===cqNaam(r.naam)).length!==1)onbekend.set(r.medewerker_id,r.naam);}
+      uit.innerHTML=`<hr style="border:0;border-top:1px solid var(--border);margin:18px 0"><strong>${voorstel.regels.length} posities · ${voorstel.personen} gekoppelde medewerkers · ${voorstel.wijzigingen} wijzigingen</strong>${onbekend.size?`<div class="load-warning">Koppel de onbekende namen handmatig aan de bestaande personeelslijst.</div>${[...onbekend].map(([id,naam])=>`<div class="field"><label>${esc(naam)} (C-quential)</label><select data-cq-persoon="${esc(id)}"><option value="">— Kies medewerker —</option>${State.personen.slice().sort((a,b)=>a.naam.localeCompare(b.naam,'nl')).map(p=>`<option value="${esc(p.id)}" ${koppelingen[id]===p.id?'selected':''}>${esc(p.naam)} · ${esc(postNaam(p.postId))}</option>`).join('')}</select></div>`).join('')}`:''}${voorstel.fouten.length?`<div class="load-warning">${voorstel.fouten.map(esc).join('<br>')}</div>`:''}${voorstel.meldingen.length?`<div class="load-warning" style="display:block"><strong>Aandachtspunten</strong><br>${voorstel.meldingen.map(esc).join('<br>')}</div>`:''}<div class="hint">Nacht wordt gekoppeld aan Avond in Dagstaat. Niet aanwezige bronposities en bestaande planningscellen blijven behouden. Het aantal posities mag verschillen. Ontbrekende bronposities worden vermeld en blijven ongemoeid; Extra reservevelden (Reserve 1 t/m 4) worden op naam herkend als ze eenduidig in Dagstaat bestaan; overige onbekende codes blokkeren de import. Niet ingeplande ploegleden worden niet automatisch afwezig gezet.</div><div class="table-wrap-scroll" style="max-height:42vh;margin-top:12px"><table class="pers-table"><thead><tr><th>Dagdeel</th><th>Functie</th><th>Huidig</th><th>Na import</th><th>Status</th></tr></thead><tbody>${voorstel.regels.map(x=>`<tr><td>${esc(x.r.dagdeel)}</td><td>${esc(x.f.naam)}</td><td>${esc(x.oudNaam)}</td><td>${esc(x.nieuwNaam)}</td><td style="color:${x.fout?'var(--red-text)':x.oud!==x.nieuw?'var(--amber)':'var(--text-dim)'}">${esc(x.status)}</td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button type="button" class="btn primary" id="cqBewaar" ${voorstel.fouten.length?'disabled':''}>Bevestig en sla op · ${esc(postNaam(post))} · ${esc(datum)}</button></div>`;
+      uit.querySelectorAll('[data-cq-persoon]').forEach(el=>el.onchange=()=>{koppelingen[el.dataset.cqPersoon]=el.value;teken();});
+      uit.querySelector('#cqBewaar').onclick=bewaar;
+    }catch(e){voorstel=null;toonFout(e);}
+  }
+  async function bewaar(){
+    if(bezig||!context()||!voorstel||voorstel.fouten.length)return;
+    bezig=true;State.opslaanBezig++;lees.disabled=true;sluit.disabled=true;wis.disabled=true;invoer.disabled=true;uit.querySelectorAll('button,select').forEach(e=>e.disabled=true);
+    let opgeslagen=false;
+    try{
+      const actueel=await sGetDagMetRetry(key);
+      if(!context())throw Error('Post, datum of toegang gewijzigd; import gestopt.');
+      if(!actueel.ok||actueel.updatedAt!==versie||(actueel.data!==null)!==bestaat)throw Error('De dag is intussen gewijzigd of niet leesbaar. Controleer de import opnieuw.');
+      const nieuwVoorstel=cqMaakVoorstel(bron,basis,cqFunctieMap(post,bron),wis.checked,koppelingen);
+      if(nieuwVoorstel.fouten.length||JSON.stringify(nieuwVoorstel.regels)!==JSON.stringify(voorstel.regels)||JSON.stringify(nieuwVoorstel.meldingen)!==JSON.stringify(voorstel.meldingen))throw Error('De koppelingen zijn gewijzigd. Controleer de import opnieuw.');
+      if(key!=='dag:'+cqDoelPost(cqRooster(bron.rooster_id))+':'+bron.datum||!ploegenVanPost(post).some(p=>p.id===nieuwVoorstel.dag.ploegAanDienst))throw Error('Doelpost, datum of dienstploeg klopt niet. Niets wordt opgeslagen.');
+      const stamp=new Date().toISOString();
+      let res;
+      if(bestaat){if(!versie)throw Error('Geen betrouwbare versie van de dag beschikbaar.');res=await supa.from('kv_store').update({value:nieuwVoorstel.dag,updated_at:stamp}).eq('key',key).eq('updated_at',versie).select('key,updated_at');}
+      else res=await supa.from('kv_store').insert({key,value:nieuwVoorstel.dag,updated_at:stamp}).select('key,updated_at');
+      if(res.error)throw res.error;
+      if(!res.data||res.data.length!==1||res.data[0].key!==key)throw Error('Opslag niet bevestigd voor de juiste post en datum. Controleer Dagstaat en probeer niet blind opnieuw.');
+      opgeslagen=true;markSaveStatus(true);
+      // De database heeft de exacte doelsleutel bevestigd. Schakel nu de volledige context om.
+      const herladen=await cqHerlaadNaImport(post,datum,nieuwVoorstel.dag,res.data[0].updated_at||stamp);
+      await addLog('C-quential voertuigindeling geïmporteerd ('+nieuwVoorstel.wijzigingen+' gewijzigde posities).',post);
+      closeModal();render();
+      alert(herladen ? 'Import opgeslagen en opnieuw geladen: '+postNaam(post)+' · '+datum+'.' : 'Import is opgeslagen voor '+postNaam(post)+' · '+datum+', maar opnieuw ophalen is niet gelukt. Controleer de verbinding en klik op Opnieuw laden voordat je verder werkt.');
+    }catch(e){if(!opgeslagen){markSaveStatus(false);voorstel=null;toonFout(e);}else alert('Import is opgeslagen; terugkoppeling of logboek kon niet volledig worden bijgewerkt.');}
+    finally{State.opslaanBezig--;bezig=false;lees.disabled=false;sluit.disabled=false;wis.disabled=false;invoer.disabled=false;}
+  }
+  sluit.onclick=()=>{if(!bezig)closeModal();};
+  invoer.oninput=()=>{bron=null;voorstel=null;uit.innerHTML='';};
+  wis.onchange=()=>{if(!bezig)teken();};
+  lees.onclick=async()=>{
+    if(bezig||!context())return;bezig=true;lees.disabled=true;invoer.disabled=true;wis.disabled=true;sluit.disabled=true;bron=null;voorstel=null;uit.textContent='Actuele dag ophalen…';
+    try{
+      const d=cqParse(invoer.value), doelPost=cqDoelPost(cqRooster(d.rooster_id)), doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
+      if(State.opslaanBezig>0)throw Error('Er wordt nog opgeslagen. Controleer de import opnieuw.');
+      const f=cqFunctieMap(doelPost,d), r=await sGetDagMetRetry(doelKey);
+      if(!context())return;if(!r.ok)throw Error('Dagstaat kon niet betrouwbaar worden opgehaald.');
+      if(r.data!==null&&(!r.data||typeof r.data!=='object'||!r.data.cellen||r.data.blokken))throw Error('Onbekend formaat van bestaande dag. Import gestopt.');
+      const verseBasis=normaliseerDag(JSON.parse(JSON.stringify(r.data)));
+      if(!verseBasis.ploegAanDienst)verseBasis.ploegAanDienst=ploegVoorRotatie(doelPost,parseKey(doelDatum));
+      if(!ploegenVanPost(doelPost).some(p=>p.id===verseBasis.ploegAanDienst))throw Error('Dienstploeg ontbreekt of hoort niet bij de doelpost. Controleer eerst het rooster; niets wordt opgeslagen.');
+      // Controleer ook andere posten voor de juiste datum, voordat de preview personen koppelt.
+      const andere=await Promise.all(State.config.posten.filter(p=>p.id!==doelPost).map(async p=>({id:p.id,r:await sGetDagMetRetry('dag:'+p.id+':'+doelDatum)})));
+      if(!context())return;
+      if(andere.some(x=>!x.r.ok))throw Error('Andere posten konden niet betrouwbaar worden geladen. Probeer opnieuw.');
+      if(State.opslaanBezig>0)throw Error('Er wordt nog opgeslagen. Controleer de import opnieuw.');
+      for(const x of andere) State.pinCache[x.id+':'+doelDatum]=pasRotatieToe(normaliseerDag(x.r.data),x.id,parseKey(doelDatum));
+      post=doelPost;datum=doelDatum;key=doelKey;
+      ++dagLaadGeneratie;
+      State.currentPost=post;State.currentDate=parseKey(datum);State.calendarOpen=false;State.calendarViewMonth=null;
+      State.dag=pasRotatieToe(JSON.parse(JSON.stringify(verseBasis)),post,State.currentDate);
+      State.dagUpdatedAt[post+':'+datum]=r.updatedAt;State.dagLoadOnzeker=false;State.laatsteOphaling=new Date();
+      document.getElementById('filterPost').dataset.built='0';
+      abonneerOpDagRealtime(post,datum);render();
+      box.querySelector('#cqDoel').textContent=postNaam(post)+' · '+datum+' (automatisch gekozen)';
+      bestaat=r.data!==null;versie=r.updatedAt;basis=verseBasis;
+      bron=d;map=f;koppelingen=Object.create(null);teken();
+    }catch(e){toonFout(e);}finally{bezig=false;lees.disabled=false;invoer.disabled=false;wis.disabled=false;sluit.disabled=false;}
+  };
+  // Een expliciete klik op Importeren mag het klembord lezen; geen gegevens uit andere apps bewaren.
+  invoer.addEventListener('paste', e=>{
+    const tekst=e.clipboardData?.getData('text/plain');
+    if(!tekst||bezig)return;
+    e.preventDefault();invoer.value=tekst;lees.click();
+  });
+  if(navigator.clipboard && typeof navigator.clipboard.readText==='function'){
+    navigator.clipboard.readText().then(tekst=>{
+      if(!context()||bezig||invoer.value||!tekst||tekst.length>250000)return;
+      try{const kandidaat=JSON.parse(tekst);if(!kandidaat||!Array.isArray(kandidaat.posities)||!('rooster_id' in kandidaat)||!('datum' in kandidaat))return;}catch(e){return;}
+      invoer.value=tekst;lees.click();
+    }).catch(()=>{});
+  }
+  invoer.focus();
+}
+
 async function renderVoertuigTab(){
+  const cqToolbar = document.getElementById('cqToolbar');
+  const cqOpen = document.getElementById('cqOpen');
+  const cqToegang = cqMagImporteren();
+  cqToolbar.classList.toggle('hidden', !cqToegang);
+  cqOpen.disabled = !cqToegang;
+  cqToolbar.querySelector('.hint').textContent = 'Alle drie posten · post en datum automatisch · klembord';
+  cqOpen.onclick=openCqImport;
   const cfg = State.config;
   const wrap = document.getElementById('voertuigGrid');
   const dagData = State.dag;
@@ -5962,7 +6120,7 @@ async function renderVoertuigTab(){
     return;
   }
   const telling = await haalVerdelingTelling(postId);
-  if(State.activeTab!=='voertuigindeling' || State.currentPost!==postId) return; // ondertussen gewisseld
+  if(State.activeTab!=='voertuigindeling' || State.currentPost!==postId || State.dag!==dagData) return; // ondertussen gewisseld of opnieuw geladen
   const rijen = getPersonRijenVoorDag(dagData);
   if(rijen.length===0){
     wrap.innerHTML = `<div class="empty-hint" style="padding:20px 0;">Nog niemand ingedeeld vandaag. Voeg hieronder iemand toe, of ga naar de Planning-tab.</div>`;
@@ -7038,7 +7196,10 @@ function wireEvents(){
   });
 
   document.getElementById('modalOverlay').addEventListener('click', e=>{
-    if(e.target.id==='modalOverlay' || e.target.dataset.close==='modal') closeModal();
+    if(e.target.id==='modalOverlay' || e.target.dataset.close==='modal'){
+      if(document.getElementById('cqSluit')?.disabled) return;
+      closeModal();
+    }
   });
   document.getElementById('settingsOverlay').addEventListener('click', e=>{
     if(e.target.id==='settingsOverlay') closeSettings();
