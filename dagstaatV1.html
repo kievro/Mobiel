@@ -3390,7 +3390,7 @@ function buildPlanningPanelHTML(postId, dagData){
       <textarea class="dag-bijzonderheden" data-post="${postId}" placeholder="Algemene opmerkingen voor deze dag…">${esc(dagData.bijzonderheden||'')}</textarea>
     </div>`;
 
-  const maandcontroleHtml = buildMaandcontroleHerinneringHTML(dagData, postId);
+  const maandcontroleHtml = '';   // de maandcontroles staan nu in de balk boven het rooster (plBalkHtml)
 
   let extraRowHtml = '', tableHtml;
   if(!dagData.ploegAanDienst){
@@ -7636,6 +7636,15 @@ function plBalkHtml(postId, dagData){
       ${status}<br><button type="button" class="btn small" data-pl="plaatsEen" data-oef="${esc(o.id)}">${(o.blokken||[]).length?'Plaats in rooster':'Kies blok door te slepen'}</button>
     </div>`;
   }).join('');
+  const mcLijst = plMaandcontroles(postId, dagData);
+  const mcChips = mcLijst.map(m=>{
+    const gp=plMcGepland(dagData, m.key);
+    const status = gp.cellen ? `<span class="pl-status pl-ok">ingepland (${gp.personen} pers., ${gp.cellen} blok${gp.cellen===1?'':'ken'})</span>` : `<span class="pl-status pl-nog">nog niet ingepland</span>`;
+    return `<div class="pl-oef pl-mc" draggable="true" data-pl-mc="${esc(m.key)}" style="border-left-color:#c88e28">
+      🔧 <b>${esc(m.it.voertuig)}</b><small>Maandcontrole · ${esc(String(m.it.personen))} pers., ${esc(String(m.it.uren))} uur (${esc(String(m.it.totaalUren))} uur totaal)</small>
+      ${status}<br><button type="button" class="btn small" data-pl="mcGedaan" data-key="${esc(m.key)}" title="Pas afvinken als de controle echt is uitgevoerd">✓ Gedaan</button>
+    </div>`;
+  }).join('');
   const heeftPlaatsbaar = lijst.some(o=>(o.blokken||[]).length);
   return `<div class="pl-bar">
     <div class="pl-bar-kop">
@@ -7647,9 +7656,45 @@ function plBalkHtml(postId, dagData){
         <button type="button" class="btn small" data-pl="undo" id="plUndoKnop" ${PL.undo.length?'':'disabled'} title="Ctrl+Z">↶ Ongedaan maken${PL.undo.length?': '+esc(PL.undo[PL.undo.length-1].label.toLowerCase()):''}</button>
       </span>
     </div>
-    ${lijst.length?`<div class="pl-chips">${chips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster.</div>'}
-    <div class="pl-hint">Sleep een oefening op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Zet eerst de voertuigindeling en wie er is — "Plaats" werkt met de mensen die er nu staan en laat ingevulde cellen met rust. In het rooster: Shift+klik selecteert een gebied, Ctrl+C / Ctrl+V kopieert en plakt (ook uit Excel), het stipje rechtsonder vult door, ⠿ sleept een cel (Alt = kopie).</div>
+    ${(lijst.length||mcLijst.length)?`<div class="pl-chips">${chips}${mcChips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster en geen open maandcontroles.</div>'}
+    <div class="pl-hint">Sleep een oefening of 🔧 maandcontrole op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Zet eerst de voertuigindeling en wie er is — "Plaats" werkt met de mensen die er nu staan en laat ingevulde cellen met rust. In het rooster: Shift+klik selecteert een gebied, Ctrl+C / Ctrl+V kopieert en plakt (ook uit Excel), het stipje rechtsonder vult door, ⠿ sleept een cel (Alt = kopie). Een maandcontrole blijft in de balk staan tot je hem afvinkt met ✓ Gedaan; sleep hem in twee blokken of kopieer de cel als hij langer duurt.</div>
   </div>`;
+}
+
+
+// ----- maandcontroles voertuigen: open items van deze maand voor de dienstploeg -----
+function plMaandcontroles(postId, dagData){
+  const mc=(State.config.maandcontroles||{})[postId]; if(!mc||!dagData.ploegAanDienst) return [];
+  const letter=haalPloegLetter(dagData.ploegAanDienst); if(!letter) return [];
+  const maandIdx=State.currentDate.getMonth(), maand=(mc.perPloeg[letter]||[])[maandIdx];
+  if(!maand||!maand.items) return [];
+  const afg=mc.afgevinkt||{};
+  return maand.items.map((it,i)=>({it, key:letter+'-'+mc.jaar+'-'+maandIdx+'-'+i, letter, maandIdx, i})).filter(x=>!afg[x.key]);
+}
+function plMcGepland(dagData, key){
+  let n=0; const per=new Set();
+  Object.entries(dagData.cellen||{}).forEach(([pid,rij])=>Object.values(rij||{}).forEach(c=>{ if(c&&c.mcKey===key){ n++; per.add(pid); } }));
+  return {cellen:n, personen:per.size};
+}
+async function plPlaatsMc(key, doelen, opties){
+  opties=opties||{};
+  const m=plMaandcontroles(State.currentPost, State.dag).find(x=>x.key===key); if(!m) return null;
+  const type=State.config.activiteitTypes.find(t=>t.id==='t-con')||State.config.activiteitTypes[0];
+  const cel={tekst:'Maandcontrole '+m.it.voertuig, typeId:type.id, mcKey:key};
+  const updates=[]; let bezet=0;
+  doelen.forEach(d=>{ const h=getCel(State.dag,d.p,d.b); if((h.tekst||h.typeId) && h.mcKey!==key && !opties.overschrijf){ bezet++; return; } updates.push({p:d.p,b:d.b,cel}); });
+  const res=await plZet(updates,'Maandcontrole geplaatst');
+  plMelding(`Maandcontrole ${m.it.voertuig}: ${res.gezet} cel${res.gezet===1?'':'len'} gevuld`+((res.overgeslagen+bezet)?`, ${res.overgeslagen+bezet} overgeslagen (al ingevuld, vrije dienst of elders ingezet)`:'')+'. Vink hem af als hij echt gedaan is.');
+  return res;
+}
+async function plMcGedaan(key){
+  const m=plMaandcontroles(State.currentPost, State.dag).find(x=>x.key===key); if(!m) return;
+  const mc=State.config.maandcontroles[State.currentPost];
+  if(!mc.afgevinkt) mc.afgevinkt={};
+  mc.afgevinkt[key]=true;
+  await saveConfig();
+  await addLog(`Maandcontrole '${m.it.voertuig}' afgevinkt als gedaan (Ploeg ${m.letter}).`, State.currentPost);
+  render();
 }
 
 // ----- raster en selectie -----
@@ -7682,7 +7727,7 @@ function plPasSelectie(){
   rc.cellen.forEach(c=>{ const td=plTd(rc.r,c.p,c.b); const w=td&&td.querySelector('.cell-wrap'); if(w) w.classList.add('pl-sel'); });
 }
 function plNaRender(){ PL.fill=null; plPasSelectie(); }
-function plCelKopie(dag, p, b){ const c=getCel(dag,p,b); const o={tekst:c.tekst||'', typeId:c.typeId||''}; if(c.oefeningId) o.oefeningId=c.oefeningId; return o; }
+function plCelKopie(dag, p, b){ const c=getCel(dag,p,b); const o={tekst:c.tekst||'', typeId:c.typeId||''}; if(c.oefeningId) o.oefeningId=c.oefeningId; if(c.mcKey) o.mcKey=c.mcKey; return o; }
 function plCelTekst(c){ if(c.tekst) return c.tekst; const t=State.config.activiteitTypes.find(x=>x.id===c.typeId); return t?t.naam:''; }
 
 // ----- wijzigingen doorvoeren (met ongedaan maken) -----
@@ -7878,6 +7923,7 @@ function plExterneMatrix(txt){
     const b=e.target.closest && e.target.closest('[data-pl]'); if(!b) return;
     const act=b.dataset.pl;
     if(act==='undo') plUndo();
+    else if(act==='mcGedaan'){ b.disabled=true; plMcGedaan(b.dataset.key).finally(()=>{ b.disabled=false; }); }
     else if(act==='plaatsAlle'){ b.disabled=true; plPlaatsAlle().finally(()=>{ b.disabled=false; }); }
     else if(act==='kopieerDag'){ b.disabled=true; plKopieerDag().finally(()=>{ b.disabled=false; }); }
     else if(act==='plaatsEen'){
@@ -7893,6 +7939,8 @@ function plExterneMatrix(txt){
     const t=e.target; if(!t.closest) return;
     const oef=t.closest('[data-pl-oef]');
     if(oef){ PL.drag={type:'oef', id:oef.dataset.plOef}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain', 'oefening'); return; }
+    const mcEl=t.closest('[data-pl-mc]');
+    if(mcEl){ PL.drag={type:'mc', key:mcEl.dataset.plMc}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain','maandcontrole'); return; }
     const grip=t.closest('.cell-grip');
     if(grip){
       const r=plRaster(), pos=r&&plPosVanTd(r, grip.closest('td')); if(!pos){ e.preventDefault(); return; }
@@ -7907,7 +7955,7 @@ function plExterneMatrix(txt){
     const r=plRaster(); if(!r||!PL.drag) return null;
     const el=e.target.closest && e.target.closest('#planningGrid th[data-blok], #planningGrid tbody td'); if(!el) return null;
     if(el.tagName==='TH') return (PL.drag.type==='oef' && el.dataset.blok!=='briefing') ? {soort:'kolom', b:el.dataset.blok, el} : null;
-    if(el.cellIndex<2){ const tr=el.parentElement; return (PL.drag.type==='oef' && tr.dataset.person) ? {soort:'persoon', p:tr.dataset.person, el} : null; }
+    if(el.cellIndex<2){ const tr=el.parentElement; return ((PL.drag.type==='oef'||PL.drag.type==='mc') && tr.dataset.person) ? {soort:'persoon', p:tr.dataset.person, el} : null; }
     const pos=plPosVanTd(r, el); return pos ? {soort:'cel', p:pos.p, b:pos.b, el} : null;
   }
   d.addEventListener('dragover', e=>{
@@ -7926,6 +7974,11 @@ function plExterneMatrix(txt){
     if(!doel) return;
     e.preventDefault();
     const r=plRaster(); if(!r) return;
+    if(drag.type==='mc'){
+      if(doel.soort==='cel') plPlaatsMc(drag.key, [{p:doel.p,b:doel.b}], {overschrijf:true});
+      else if(doel.soort==='persoon' && r.blokken.length) plPlaatsMc(drag.key, [{p:doel.p,b:r.blokken[0]}], {});
+      return;
+    }
     if(drag.type==='oef'){
       const o=State.oefeningen.find(x=>x.id===drag.id); if(!o) return;
       let doelen=[], overschrijf=false;
