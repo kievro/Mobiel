@@ -156,7 +156,9 @@ document.getElementById("btnLoginDagstaat").addEventListener("click", ()=>login(
 
 // ---------- Back-up zelf ----------
 async function haalTabelOp(project, tabelNaam){
-  const url = `${project.url}/rest/v1/${tabelNaam}?select=*`;
+  // personeel_auth: de pincode-kolommen zijn niet meer leesbaar via de API (de nachtelijke back-up bewaart die wel).
+  const kolommen = tabelNaam === "personeel_auth" ? "persoon_id,rol,moet_wijzigen" : "*";
+  const url = `${project.url}/rest/v1/${tabelNaam}?select=${kolommen}`;
   const headers = { apikey: project.key, Authorization: "Bearer " + (project.accessToken || project.key) };
   const res = await fetch(url, { headers });
   if(!res.ok){ throw new Error("HTTP " + res.status + (project.accessToken ? "" : " (niet ingelogd)")); }
@@ -210,5 +212,7 @@ document.getElementById("startBtn").addEventListener("click", async () => {
   btn.textContent = "Nieuwe back-up maken";
 });
 </script>
+<a id="hubKnop" href="./webindex.html" title="Terug naar de hub" style="position:fixed;left:12px;bottom:12px;z-index:900;background:#232B34;border:1px solid #2E3843;color:#EDEFF1;text-decoration:none;font:700 13px/1 'Barlow Condensed',Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:9px 13px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.35);">⌂ Hub</a>
+<style>@media print{#hubKnop{display:none !important;}}</style>
 </body>
 </html>
