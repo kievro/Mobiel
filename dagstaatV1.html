@@ -5898,20 +5898,29 @@ function cqMagImporteren(){return ['beheer','pco','bevelvoerder'].includes(State
 // Herken uitsluitend expliciet benoemde Reserve 1 t/m 4; nooit een onbekende voertuigfunctie raden.
 function cqBronRooster(bron){
   const vast=cqRooster(bron.rooster_id);
-  const rooster={...vast,posities:{...vast.posities},labels:{...vast.labels}};
-  const reserveCodes=new Map();
+  const rooster={...vast,posities:{...vast.posities},labels:{...vast.labels},opmerkingen:[]};
+  const reserveCodes=new Map(), codeNaarN=new Map();
   for(const [code,label] of Object.entries(vast.labels)){
     const m=cqNaam(label).match(/^(?:res\.?|reserve)\s*([1-4])$/);
     if(m)reserveCodes.set(m[1],code);
   }
-  for(const r of bron.posities){
+  for(const r of [...bron.posities].sort((x,y)=>Number(x&&x.positie_id)-Number(y&&y.positie_id)||0)){
     if(!r||!['Dag','Nacht'].includes(r.dagdeel)||typeof r.positie_id!=='string'||!/^\d+$/.test(r.positie_id)||typeof r.functie!=='string'||!r.functie.trim()||r.functie.length>150)throw Error('Ongeldig positieveld of dagdeel in bron. Niets wordt opgeslagen.');
     const code=r.positie_id;
     if(Object.hasOwn(vast.posities,code))continue;
     const m=cqNaam(r.functie).match(/^(?:res\.?|reserve)\s*([1-4])$/);
     if(!m)throw Error(rooster.naam+' · onbekende functiecode '+code+' ('+r.functie+') / '+r.dagdeel+'. Niets wordt opgeslagen.');
-    const n=m[1];
-    if(reserveCodes.has(n)&&reserveCodes.get(n)!==code)throw Error('Meerdere broncodes voor Reserve '+n+'. Controleer de indeling.');
+    let n=m[1];
+    if(codeNaarN.has(code))n=codeNaarN.get(code);
+    else if(reserveCodes.has(n)&&reserveCodes.get(n)!==code){
+      // C-quential geeft soms twee velden dezelfde naam (bijv. twee keer "Res 3"). Alleen wanneer het latere veld
+      // een hogere positiecode heeft, volgt het het eerstvolgende vrije reservenummer; anders blijft het een fout.
+      let k=Number(n)+1; while(k<=4&&reserveCodes.has(String(k)))k++;
+      if(!(Number(code)>Number(reserveCodes.get(n)))||k>4)throw Error('Meerdere broncodes voor Reserve '+n+'. Controleer de indeling.');
+      n=String(k);
+      rooster.opmerkingen.push('Bron noemt positie '+code+' ook "'+r.functie.trim()+'"; behandeld als Reserve '+n+' (volgorde van de positiecodes). Controleer dit in C-quential.');
+    }
+    codeNaarN.set(code,n);
     if(Object.hasOwn(rooster.posities,code)&&!rooster.posities[code].includes('Reserve '+n))throw Error('Afwijkende reservefunctie bij positie '+code+'.');
     reserveCodes.set(n,code);
     rooster.posities[code]=['Reserve '+n,'Res '+n,'Res. '+n];
@@ -5962,6 +5971,7 @@ function cqFunctieMap(postId, bron){
 function cqMaakVoorstel(bron, basis, map, wisLeeg, koppelingen){
   const rooster=cqBronRooster(bron);
   const dag=JSON.parse(JSON.stringify(basis)), regels=[], fouten=[], meldingen=new Set(), aanwezig=new Map(), gebruikt=new Map();
+  (rooster.opmerkingen||[]).forEach(o=>meldingen.add(o));
   const naamVan=id=>{const p=State.personen.find(p=>p.id===id)||(dag.extraPersonen||[]).find(p=>p.personId===id||p.id===id);return id?(p?.naam||String(id)):'— leeg —';};
   for(const deel of ['Dag','Nacht']){
     const ontbrekend=Object.keys(rooster.posities).filter(code=>!bron.posities.some(r=>r.dagdeel===deel&&r.positie_id===code));
