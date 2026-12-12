@@ -142,12 +142,15 @@ table.planning-table thead th{background:var(--surface-2);padding:10px 12px;text
 table.planning-table thead th.col-active{background:var(--red-glow);}
 .th-naam{font-family:var(--font-display);font-size:13px;}
 .th-tijd{font-family:var(--font-mono);font-weight:600;font-size:10.5px;color:var(--text-dim);margin-top:2px;font-variant-numeric:tabular-nums;}
-.persoon-naam-head{min-width:150px;}
-td.persoon-naam{padding:10px 12px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--surface-2);position:sticky;left:0;}
-td.functie-cel{padding:10px 12px;font-size:12.5px;line-height:1.6;color:var(--text);font-weight:600;white-space:nowrap;}
-th.col-smal, td.col-smal{max-width:110px;width:110px;}
-.briefing-acties{display:flex;flex-direction:column;gap:3px;padding:6px;border-left:3px solid var(--border-soft);height:100%;}
-.briefing-btn{background:var(--surface-2);border:1px solid var(--border);border-radius:5px;padding:5px 4px;font-size:11px;color:inherit;cursor:pointer;}
+.persoon-naam-head{width:1%;white-space:nowrap;min-width:0;}
+td.persoon-naam{padding:8px 9px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--surface-2);position:sticky;left:0;width:1%;}
+th.functie-kop{min-width:190px;}
+td.functie-cel{padding:8px 10px;font-size:12.5px;line-height:1.4;color:var(--text);font-weight:600;white-space:normal;min-width:190px;}
+th.col-smal, td.col-smal{max-width:150px;width:150px;}
+.briefing-acties{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:3px;padding:6px;border-left:3px solid var(--border-soft);height:100%;}
+.briefing-btn{background:var(--surface-2);border:1px solid var(--border);border-radius:5px;padding:5px 7px;font-size:11px;color:inherit;cursor:pointer;white-space:nowrap;}
+.avond-schakel{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;}
+.avond-schakel input{width:auto;}
 .briefing-btn.actief{background:var(--surface-3);border-color:var(--text-faint);font-weight:600;}
 .briefing-btn.actief-vrij{background:var(--amber);color:#15171a;border-color:var(--amber);font-weight:600;}
 .briefing-btn.briefing-x{color:var(--red);}
@@ -3394,7 +3397,7 @@ function buildPlanningPanelHTML(postId, dagData){
 
   const maandcontroleHtml = '';   // de maandcontroles staan nu in de balk boven het rooster (plBalkHtml)
 
-  let extraRowHtml = '', tableHtml;
+  let extraRowHtml = '', tableHtml, toonAvond = false, avondSchakelHtml = '';
   if(!dagData.ploegAanDienst){
     tableHtml = `<div class="empty-hint" style="padding:20px 0;">Kies hierboven bij de post-selectie eerst de ploeg die vandaag dienst heeft.</div>`;
   } else {
@@ -3417,7 +3420,10 @@ function buildPlanningPanelHTML(postId, dagData){
     if(rijen.length===0){
       tableHtml = `<div class="empty-hint" style="padding:20px 0;">Nog niemand ingedeeld. Voeg personen toe via de Personeel-tab of hierboven voor eenmalige deelname.</div>`;
     } else {
-      const headCols = cfg.werkblokken.map(b=>{
+      const avondInhoud = Object.values(dagData.cellen||{}).some(c=>c && c.avond && (c.avond.tekst||c.avond.typeId));
+      toonAvond = !!dagData.avondOefening || avondInhoud;
+      avondSchakelHtml = `<label class="avond-schakel"><input type="checkbox" class="avond-schakel-vink" data-post="${postId}" ${toonAvond?'checked':''} ${avondInhoud?'disabled':''}> Avondoefening vandaag${avondInhoud?' <span class="hint" style="margin:0">(kolom blijft zichtbaar zolang er iets in staat)</span>':''}</label>`;
+      const headCols = cfg.werkblokken.filter(b=>b.id!=='avond'||toonAvond).map(b=>{
         let start=toMin(b.start), eind=toMin(b.eind);
         let activeNow=false;
         if(isToday){ activeNow = eind>start ? (nowMin>=start&&nowMin<eind) : (nowMin>=start||nowMin<eind); }
@@ -3426,7 +3432,7 @@ function buildPlanningPanelHTML(postId, dagData){
       }).join('');
       const eldersKaart = eldersIngezet(dagData);
       const rows = sorteerOpVoertuigIndeling(rijen, dagData, postId).map(r=>{
-        const cells = cfg.werkblokken.map(b=>{
+        const cells = cfg.werkblokken.filter(b=>b.id!=='avond'||toonAvond).map(b=>{
           const cel = getCel(dagData, r.rowId, b.id);
           const t = cfg.activiteitTypes.find(x=>x.id===cel.typeId);
           const bg = t ? t.kleur : 'transparent';
@@ -3463,11 +3469,11 @@ function buildPlanningPanelHTML(postId, dagData){
           ? `${esc(r.naam)} <span class="extra-badge" title="${r.isGast?'Gast, eenmalig':esc(r.herkomst)}">${r.isGast?'gast':esc(r.herkomst)}</span> <button class="extra-remove" data-action="removeExtra" data-post="${postId}" data-id="${r.extraId}" title="Verwijderen uit vandaag">✕</button>`
           : esc(r.naam);
         const functieRegels = functieKolomRegels(dagData, postId, r.rowId);
-        const functieCel = functieRegels.length ? functieRegels.map(f=>esc(f)).join('<br>') : '<span class="empty-hint">—</span>';
+        const functieCel = functieRegels.length ? functieRegels.map(f=>esc(f)).join(' · ') : '<span class="empty-hint">—</span>';
         return `<tr data-person="${r.rowId}"><td class="persoon-naam">${naamLabel}</td><td class="functie-cel">${functieCel}</td>${cells}</tr>`;
       }).join('');
-      tableHtml = `<div class="table-wrap"><table class="planning-table">
-        <thead><tr><th class="persoon-naam-head">Naam</th><th>Functie</th>${headCols}</tr></thead>
+      tableHtml = avondSchakelHtml + `<div class="table-wrap"><table class="planning-table">
+        <thead><tr><th class="persoon-naam-head">Naam</th><th class="functie-kop">Functie</th>${headCols}</tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
     }
@@ -7531,6 +7537,14 @@ function wireEvents(){
       dagData.bijzonderheden = t.value.trim();
       await saveDagVoorPost(postId, dagData);
       await addLog('Bijzonderheden van de dag bijgewerkt.', postId);
+      return;
+    }
+    if(t.classList.contains('avond-schakel-vink') && t.dataset.post){
+      const dagData = dagContextForPost(t.dataset.post);
+      if(!dagData) return;
+      dagData.avondOefening = t.checked;
+      await saveDagVoorPost(t.dataset.post, dagData);
+      render();
       return;
     }
     if(t.classList.contains('voertuig-select')){
