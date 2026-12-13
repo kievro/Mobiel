@@ -147,6 +147,8 @@
   @media(max-width:1000px){#presentatie .pr-inhoud.pr-kolommen{grid-template-columns:repeat(2,minmax(0,1fr));}}
   @media(max-width:750px){#presentatie .pr-inhoud.pr-kolommen,#presentatie .pr-inhoud.pr-lijst{grid-template-columns:1fr;}#presentatie .pr-planning{min-width:650px;}#presentatie .pr-footer{gap:7px;}#presentatie .pr-top{border-top-width:4px;}}
 
+  #snelKnop{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:none;background:var(--red);color:#fff;font-size:30px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.5);z-index:40;cursor:pointer;}
+  #snelKnop.hidden{display:none;}
 </style>
 <!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
 <script>
@@ -233,6 +235,7 @@
   <div class="footer-note" id="footerNote"></div>
 </div>
 
+<button id="snelKnop" class="hidden" type="button" aria-label="Snel notitie toevoegen" title="Snel notitie toevoegen">＋</button>
 <div id="sheetHouder"></div>
 <div id="voorlees" class="hidden"></div>
 <div id="presentatie" class="hidden" role="dialog" aria-modal="true" aria-label="Ochtendbriefing presentatie" tabindex="-1"></div>
@@ -395,13 +398,118 @@
       +(aantal!=null?' <span class="aantal'+(letOp&&aantal>0?" let-op":"")+'">'+aantal+'</span>':"")+'</summary><div class="sectie-inhoud">'+inhoud+'</div></details>';
   }
 
-  function zichtbaar(n){ return n.status==="gepubliceerd" || n.aangemaakt_door_id===state.ik; }
+  // ---------- bron, zichtbaarheid en "plakken uit mail/WhatsApp" ----------
+  var BRON_TYPES = [["","— kies bron (optioneel) —"],["overdracht","Overdracht"],["mail","Mail"],["telefoon","Telefoon"],["whatsapp","WhatsApp"],["eigen","Eigen idee"]];
+  var BRON_ICOON = {overdracht:"🔁", mail:"✉️", telefoon:"📞", whatsapp:"💬", eigen:"💡"};
+  var ZICHT_OPTIES = [["iedereen","Voor iedereen (de gekozen doelgroep)"],["dienstdoende","Voor wie de dienststart doet"],["alleen_ik","Alleen ik"]];
+  function bronTypeNaam(t){ var x=BRON_TYPES.filter(function(b){return b[0]===t;})[0]; return t&&x ? BRON_ICOON[t]+" "+x[1] : ""; }
+  function bronTekst(n){ return [bronTypeNaam(n.bron_type), n.bron||""].filter(Boolean).join(" · "); }
+  // Zit de ingelogde persoon vandaag in de dienstdoende ploeg, of staat hij als extra persoon op de dagstaat?
+  function opDienst(){
+    var dag = state.data && state.data.dag; if(!dag) return false;
+    if(dag.ploegAanDienst && state.mijnPloeg===dag.ploegAanDienst) return true;
+    return (dag.extraPersonen||[]).some(function(e){ return e.personId===state.ik; });
+  }
+  function zichtVoorMij(n){
+    var z = n.zichtbaarheid||"iedereen";
+    if(n.aangemaakt_door_id===state.ik) return true;
+    if(z==="alleen_ik") return false;
+    if(z==="dienstdoende") return magSchrijven() && opDienst();
+    return true;
+  }
+  function zichtBadge(n){
+    var z = n.zichtbaarheid||"iedereen";
+    if(z==="alleen_ik") return '<span class="badge" style="border-color:var(--amber);color:var(--amber)">🔒 Alleen ik</span>';
+    if(z==="dienstdoende") return '<span class="badge">👤 Wie de start doet</span>';
+    return "";
+  }
+  var MAANDEN = {jan:1,feb:2,mrt:3,maa:3,apr:4,mei:5,jun:6,jul:7,aug:8,sep:9,okt:10,nov:11,dec:12};
+  function isoDatum(d,m,j){
+    var nu=new Date(), jaar = j ? (j<100 ? 2000+j : j) : nu.getFullYear();
+    var dt = new Date(jaar, m-1, d); if(isNaN(dt)||dt.getMonth()!==m-1) return null;
+    if(!j && dt < new Date(nu.getFullYear(), nu.getMonth(), nu.getDate())) dt = new Date(jaar+1, m-1, d);
+    return dt.getFullYear()+"-"+("0"+(dt.getMonth()+1)).slice(-2)+"-"+("0"+dt.getDate()).slice(-2);
+  }
+  // Maakt van geplakte mail- of WhatsApp-tekst een nette notitie. Geeft ook bron en einddatum terug als die herkend worden.
+  function schoonPlak(invoer){
+    var res={tekst:"",bron:null,bron_type:null,eind:null,herkend:false,info:[]};
+    var regels=String(invoer||"").replace(/\r/g,"").replace(/[‎‏‪-‮]/g,"").replace(/ /g," ").split("\n").map(function(r){return r.replace(/\s+$/,"");});
+    while(regels.length && !regels[0].trim()) regels.shift();
+    // --- WhatsApp
+    var waA=/^\[?(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}),?\s+\d{1,2}[:.]\d{2}(?::\d{2})?\]?\s*(?:-\s*)?([^:]{1,40}):\s*(.*)$/;
+    var waB=/^\[\d{1,2}:\d{2}(?::\d{2})?,\s*\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}\]\s*([^:]{1,40}):\s*(.*)$/;
+    function waRegel(r){ var m=r.match(waA); if(m) return {naam:m[2].trim(), tekst:m[3]}; m=r.match(waB); if(m) return {naam:m[1].trim(), tekst:m[2]}; return null; }
+    if(regels.length && waRegel(regels[0])){
+      var namen=[], uit=[];
+      regels.forEach(function(r){
+        var w=waRegel(r);
+        if(w){ if(namen.indexOf(w.naam)===-1) namen.push(w.naam); uit.push({naam:w.naam, t:w.tekst}); }
+        else if(uit.length){ uit[uit.length-1].t += "\n"+r; }
+      });
+      uit=uit.filter(function(x){ return !/^<?(media weggelaten|afbeelding weggelaten|video weggelaten|bericht verwijderd)/i.test(x.t.trim()) && x.t.trim(); });
+      res.tekst = uit.map(function(x){ return (namen.length>1 ? x.naam+": " : "")+x.t.trim(); }).join("\n");
+      res.bron_type="whatsapp"; res.bron=namen.join(", "); res.herkend=true; res.info.push("WhatsApp van "+res.bron);
+    } else {
+      // --- Mail
+      var kop=regels.slice(0,14), van=null, onderwerp=null, start=0;
+      kop.forEach(function(r,i){
+        var m=r.match(/^\**(Van|From)\**\s*:\s*(.+)$/i); if(m && van===null){ van=m[2]; start=Math.max(start,i+1); }
+        m=r.match(/^\**(Onderwerp|Subject)\**\s*:\s*(.+)$/i); if(m && onderwerp===null){ onderwerp=m[2]; start=Math.max(start,i+1); }
+        if(/^\**(Verzonden|Sent|Datum|Date|Aan|To|Cc|Bcc|Kopie|Belangrijkheid|Importance)\**\s*:/i.test(r)) start=Math.max(start,i+1);
+      });
+      if(van!==null || onderwerp!==null){
+        regels=regels.slice(start);
+        res.bron_type="mail"; res.herkend=true;
+        if(van){ var nm=van.replace(/<[^>]*>/g,"").replace(/["']/g,"").replace(/\s+\S+@\S+/g,"").trim(); res.bron=nm||van.trim(); }
+        res.info.push("mail"+(res.bron?" van "+res.bron:""));
+      }
+      // doorgestuurd-regels en eerdere berichten in de keten weghalen
+      var uitRegels=[], gestopt=false;
+      for(var i=0;i<regels.length && !gestopt;i++){
+        var r=regels[i];
+        if(/^[-_ ]{0,12}(doorgestuurd bericht|forwarded message|oorspronkelijk bericht|original message)[-_ ]*$/i.test(r.trim())) { if(uitRegels.some(function(x){return x.trim();})) break; else continue; }
+        if(/^(Op .{5,90} (schreef|heeft .* geschreven).*:|On .{5,90} wrote:)$/i.test(r.trim()) || /^\**(Van|From)\**\s*:/i.test(r) && uitRegels.some(function(x){return x.trim();}) ) { break; }
+        if(/^>/.test(r)) continue;
+        if(/^(verzonden vanaf|verzonden vanuit|sent from my|get outlook for|download outlook|verstuurd vanaf mijn)/i.test(r.trim())) continue;
+        if(/^--\s*$/.test(r)) break;
+        uitRegels.push(r);
+      }
+      // groet/handtekening aan het eind
+      for(var k=uitRegels.length-1;k>=0 && k>=uitRegels.length-8;k--){
+        if(/^(met (een )?vriendelijke groet(en)?|vriendelijke groet(en)?|mvg|groet(en)?|met groet(en)?|hartelijke groet(en)?|best regards|kind regards|regards)[,!. ]*$/i.test(uitRegels[k].trim())){ uitRegels=uitRegels.slice(0,k); break; }
+      }
+      regels=uitRegels;
+      if(onderwerp){ regels.unshift(onderwerp.trim()); }
+      res.tekst = regels.join("\n");
+    }
+    res.tekst = res.tekst.replace(/\n{3,}/g,"\n\n").trim();
+    // einddatum: "tot en met 15 december", "t/m 15-12", "tot 15-12-2026"
+    var m = res.tekst.match(/\b(?:tot en met|t\/m|tm|tot)\s+(?:(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\s+)?(\d{1,2})[-\/. ]+(\d{1,2}|[a-z]{3,9})(?:[-\/. ]+(\d{2,4}))?/i);
+    if(m){
+      var mnd = /^\d+$/.test(m[2]) ? parseInt(m[2],10) : MAANDEN[m[2].slice(0,3).toLowerCase()];
+      var iso = mnd ? isoDatum(parseInt(m[1],10), mnd, m[3]?parseInt(m[3],10):null) : null;
+      if(iso){ res.eind=iso; res.info.push("einddatum "+iso.split("-").reverse().join("-")); }
+    }
+    return res;
+  }
+  function snelNieuw(){
+    var knop=document.getElementById("snelKnop"); if(knop && magSchrijven()) knop.classList.remove("hidden");
+    var q; try{ q=new URLSearchParams(location.search); }catch(e){ return; }
+    var gedeeld=[q.get("title"),q.get("text"),q.get("url")].filter(Boolean).join("\n");
+    if(q.get("nieuw")==="1" || gedeeld){
+      if(!magSchrijven() || state.snelGedaan) return;
+      state.snelGedaan=true;
+      try{ history.replaceState(null,"",location.pathname); }catch(e){}
+      formulier(null, gedeeld ? {tekst:gedeeld} : null);
+    }
+  }
+  function zichtbaar(n){ return zichtVoorMij(n) && (n.status==="gepubliceerd" || n.aangemaakt_door_id===state.ik); }
   // De doelgroep van de notitie bepaalt de briefing, nooit de taak van de schrijver.
   function dienstPloeg(){ return state.data && state.data.dag && state.data.dag.ploegAanDienst || null; }
-  function inBriefing(n, ploeg){ return n.status==='gepubliceerd' && (!n.ploeg_id || (!!ploeg && n.ploeg_id===ploeg)); }
+  function inBriefing(n, ploeg){ return n.status==='gepubliceerd' && zichtVoorMij(n) && (!n.ploeg_id || (!!ploeg && n.ploeg_id===ploeg)); }
   function briefingReden(n, ploeg){
     if(n.status!=='gepubliceerd') return 'Niet in presentatie: nog niet gepubliceerd.';
-    if(!n.ploeg_id || n.ploeg_id===ploeg) return 'Zichtbaar in presentatie.';
+    if(!n.ploeg_id || n.ploeg_id===ploeg) return (n.zichtbaarheid==='alleen_ik' ? 'Zichtbaar in presentatie, maar alleen op jouw scherm.' : 'Zichtbaar in presentatie.');
     return !ploeg ? 'Niet in presentatie: dienstdoende ploeg is nog niet bekend in Dagstaat.' : 'Niet in presentatie: bedoeld voor '+ploegNaam(n.ploeg_id)+', aan dienst is '+ploegNaam(ploeg)+'.';
   }
 
@@ -413,9 +521,10 @@
     var h = '<div class="notitie'+(concept?" concept":"")+'">';
     h += '<div>'+(concept?'<span class="badge" style="border-color:var(--amber);color:var(--amber)">Concept — alleen jij</span>':'')
       + (n.ploeg_id ? '<span class="badge ploeg">'+esc(ploegNaam(n.ploeg_id))+'</span>' : '<span class="badge">Hele post</span>')
+      + zichtBadge(n)
       + (gelezen ? '<span class="badge gelezen">✓ voorgelezen '+tijdLabel(n.voorgelezen_op)+'</span>' : '')+'</div>';
     h += '<div class="tekst" style="margin-top:6px">'+esc(n.tekst)+'</div>';
-    h += '<div class="meta">'+(n.bron?esc(n.bron)+" · ":"")+'sinds '+dagLabel(n.datum)+(n.eind_datum?" · tot "+dagLabel(n.eind_datum):"")+'</div>';
+    h += '<div class="meta">'+(bronTekst(n)?esc(bronTekst(n))+" · ":"")+'sinds '+dagLabel(n.datum)+(n.eind_datum?" · tot "+dagLabel(n.eind_datum):"")+'</div>';
     h += '<div class="meta" style="margin-top:5px;color:'+(inBriefing(n,dienstPloeg())?'#4CAF7D':'var(--amber)')+'">'+esc(briefingReden(n,dienstPloeg()))+'</div>';
     if(magSchrijven() && eigen){
       h += '<div class="acties">'
@@ -467,7 +576,7 @@
         var lijst=state.archief.filter(function(n){ return !z || (n.tekst||"").toLowerCase().indexOf(z)!==-1 || (n.bron||"").toLowerCase().indexOf(z)!==-1; });
         nh += '<div class="veld"><input type="text" id="archiefZoek" placeholder="Zoek in het archief…" value="'+esc(state.zoek)+'"></div>';
         nh += lijst.length ? lijst.map(function(n){
-          return '<div class="notitie" style="opacity:.85"><div class="tekst">'+esc(n.tekst)+'</div><div class="meta">'+(n.bron?esc(n.bron)+" · ":"")+'klaar '+dagLabel(n.afgehandeld_op)+'</div>'
+          return '<div class="notitie" style="opacity:.85"><div class="tekst">'+esc(n.tekst)+'</div><div class="meta">'+(bronTekst(n)?esc(bronTekst(n))+" · ":"")+'klaar '+dagLabel(n.afgehandeld_op)+'</div>'
             +(n.aangemaakt_door_id===state.ik||magAlles()?'<div class="acties"><button class="btn" data-actie="heropen" data-id="'+n.id+'">↩ Terugzetten</button><button class="btn" data-actie="verwijder" data-id="'+n.id+'">Verwijderen</button></div>':'')+'</div>';
         }).join("") : '<div class="leeg" style="margin-top:8px">Niets gevonden.</div>';
       }
@@ -564,6 +673,7 @@
     var z=document.getElementById("archiefZoek");
     if(z) z.oninput=function(){ state.zoek=this.value; var pos=this.selectionStart; render(); var n=document.getElementById("archiefZoek"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } };
   }
+  (function(){ var k=document.getElementById("snelKnop"); if(k) k.onclick=function(){ formulier(null); }; })();
   function notitieById(id){ return state.notities.concat(state.archief).filter(function(n){return n.id===id;})[0]; }
   async function update(id, velden, melding){
     velden.gewijzigd_op = new Date().toISOString();
@@ -600,13 +710,17 @@
     opties.push(["", "Hele post (iedereen)"]);
     return opties;
   }
-  function formulier(n){
+  function formulier(n, voor){
+    voor = voor || {};
     state.sheetOpen=true;
     var opties=doelgroepOpties(n), d=sleutel(state.datum);
     var h='<div class="sheet" id="sheet"><div class="sheet-in"><h2 style="font-size:22px;text-transform:uppercase">'+(n?"Notitie bewerken":"Nieuwe notitie")+'</h2>'
-      +'<div class="veld"><label>Tekst</label><textarea id="fTekst" placeholder="Wat moet de ploeg weten?">'+esc(n?n.tekst:"")+'</textarea></div>'
-      +'<div class="veld"><label>Van wie / bron (optioneel)</label><input type="text" id="fBron" placeholder="bijv. mail van Niels" value="'+esc(n&&n.bron||"")+'"></div>'
+      +'<div class="rij-knoppen" style="margin:0 0 8px"><button class="btn" id="fPlak" type="button">📋 Plak uit mail/WhatsApp</button><button class="btn" id="fSchoon" type="button">✨ Opschonen</button></div>'
+      +'<div class="veld"><label>Tekst</label><textarea id="fTekst" placeholder="Wat moet de ploeg weten?">'+esc(n?n.tekst:(voor.tekst||""))+'</textarea></div>'
+      +'<div class="veld"><label>Waar komt het vandaan?</label><select id="fBronType">'+BRON_TYPES.map(function(b){return '<option value="'+b[0]+'"'+((n&&n.bron_type||"")===b[0]?" selected":"")+'>'+esc(b[1])+'</option>';}).join("")+'</select></div>'
+      +'<div class="veld"><label>Van wie (optioneel)</label><input type="text" id="fBron" placeholder="bijv. Niels, meldkamer, overdracht Ploeg A" value="'+esc(n&&n.bron||"")+'"></div>'
       +'<div class="veld"><label>Voor wie</label><select id="fDoel">'+opties.map(function(o){return '<option value="'+esc(o[0])+'"'+((n?(n.ploeg_id||""):opties[0][0])===o[0]?" selected":"")+'>'+esc(o[1])+'</option>';}).join("")+'</select></div>'
+      +'<div class="veld"><label>Wie ziet dit?</label><select id="fZicht">'+ZICHT_OPTIES.map(function(z){return '<option value="'+z[0]+'"'+(((n&&n.zichtbaarheid)||"iedereen")===z[0]?" selected":"")+'>'+esc(z[1])+'</option>';}).join("")+'</select></div>'
       +'<div class="veld"><label>Zichtbaar vanaf</label><input type="date" id="fVan" value="'+esc(n?n.datum:d)+'"></div>'
       +'<div class="veld"><label>Tot en met (leeg = tot je hem op klaar zet)</label><input type="date" id="fTot" value="'+esc(n&&n.eind_datum||"")+'"></div>'
       +'<div class="rij-knoppen"><button class="btn groot" id="fConcept">Als concept bewaren</button><button class="btn primair groot" id="fPubl">Publiceren</button><button class="btn groot" id="fSluit">Annuleren</button></div>'
@@ -614,15 +728,33 @@
     document.getElementById("sheetHouder").innerHTML=h;
     function sluit(){ state.sheetOpen=false; document.getElementById("sheetHouder").innerHTML=""; }
     document.getElementById("fSluit").onclick=function(){ sluit(); laadEnRender(); };
+    function pasToe(res, melding){
+      document.getElementById("fTekst").value=res.tekst;
+      if(res.bron_type) document.getElementById("fBronType").value=res.bron_type;
+      if(res.bron && !document.getElementById("fBron").value.trim()) document.getElementById("fBron").value=res.bron;
+      if(res.eind && !document.getElementById("fTot").value) document.getElementById("fTot").value=res.eind;
+      toast(res.herkend||res.eind ? "Opgeschoond: "+res.info.join(", ")+". Controleer even." : (melding||"Opgeschoond."));
+    }
+    document.getElementById("fSchoon").onclick=function(){ pasToe(schoonPlak(document.getElementById("fTekst").value), "Niets om op te schonen."); };
+    document.getElementById("fPlak").onclick=function(){
+      if(!navigator.clipboard||!navigator.clipboard.readText){ toast("Plakken kan hier niet automatisch: plak in het tekstveld en tik op Opschonen."); document.getElementById("fTekst").focus(); return; }
+      navigator.clipboard.readText().then(function(x){ if(!x||!x.trim()){ toast("Het klembord is leeg."); return; } pasToe(schoonPlak(x)); })
+        .catch(function(){ toast("Plakken niet toegestaan: plak in het tekstveld en tik op Opschonen."); document.getElementById("fTekst").focus(); });
+    };
+    document.getElementById("fTekst").addEventListener("paste", function(){
+      var veld=this, was=!veld.value.trim();
+      setTimeout(function(){ if(was && veld.value.length>40){ var r=schoonPlak(veld.value); if(r.herkend) pasToe(r); } },0);
+    });
+    if(voor.tekst){ var r0=schoonPlak(voor.tekst); if(r0.herkend||r0.eind) pasToe(r0); }
     async function opslaan(status){
       var tekst=document.getElementById("fTekst").value.trim();
       if(!tekst){ toast("Typ eerst de tekst van de notitie."); return; }
-      var rij={ tekst:tekst, bron:document.getElementById("fBron").value.trim()||null, ploeg_id:document.getElementById("fDoel").value||null,
+      var rij={ tekst:tekst, bron:document.getElementById("fBron").value.trim()||null, bron_type:document.getElementById("fBronType").value||null, zichtbaarheid:document.getElementById("fZicht").value||"iedereen", ploeg_id:document.getElementById("fDoel").value||null,
                 datum:document.getElementById("fVan").value||sleutel(state.datum), eind_datum:document.getElementById("fTot").value||null, status:status, gewijzigd_op:new Date().toISOString() };
       var r;
       if(n) r=await supa.from("dienstnotities").update(rij).eq("id",n.id);
       else r=await supa.from("dienstnotities").insert(Object.assign({post_id:postId(), aangemaakt_door_id:state.ik, volgorde:(state.notities.length+1)*10}, rij));
-      if(r.error){ toast("Opslaan mislukt: "+r.error.message); return; }
+      if(r.error){ toast(/zichtbaarheid|bron_type/.test(r.error.message||"") ? "Opslaan mislukt: draai eerst sql-dienststart/2-zichtbaarheid-bron.sql in Supabase." : "Opslaan mislukt: "+r.error.message); return; }
       sluit(); toast(status==="gepubliceerd"?"Gepubliceerd":"Bewaard als concept"); await laadEnRender();
     }
     document.getElementById("fConcept").onclick=function(){ opslaan("concept"); };
@@ -639,7 +771,7 @@
     function teken(){
       var n=lijst[i];
       el.innerHTML='<div class="vl-kop"><span>'+(i+1)+' / '+lijst.length+(n.ploeg_id?" · "+esc(ploegNaam(n.ploeg_id)):" · Hele post")+'</span><button class="btn" id="vlSluit">✕ Sluiten</button></div>'
-        +'<div class="vl-tekst"><div>'+(n.bron?'<div class="vl-bron">'+esc(n.bron)+'</div>':"")+esc(n.tekst)+'</div></div>'
+        +'<div class="vl-tekst"><div>'+(bronTekst(n)?'<div class="vl-bron">'+esc(bronTekst(n))+'</div>':"")+esc(n.tekst)+'</div></div>'
         +'<div class="vl-knoppen"><button class="btn" id="vlVorige"'+(i===0?" disabled":"")+'>‹ Vorige</button>'
         +'<button class="btn primair" id="vlGelezen">✓ Voorgelezen'+(i<lijst.length-1?" · volgende":"")+'</button><button class="btn" id="vlVolgende"'+(i===lijst.length-1?" disabled":"")+'>Volgende ›</button></div>';
       document.getElementById("vlSluit").onclick=function(){ el.classList.add("hidden"); state.sheetOpen=false; laadEnRender(); };
@@ -764,7 +896,7 @@
     var notities=D.notities.data.filter(function(n){return inBriefing(n,ploeg);});
     if(!D.notities.ok) dias.push({titel:'Dienstnotities',sub:'Ophalen mislukt',html:prKaart('Dienstnotities konden niet worden opgehaald.','pr-waarschuwing')});
     else if(!notities.length) dias.push({titel:'Dienstnotities',sub:'Aandachtspunten voor deze dienst',html:prKaart('Geen gepubliceerde notities voor deze ploeg of post.')});
-    else dias.push({titel:'Dienstnotities',sub:notities.length+' '+(notities.length===1?'notitie':'notities')+' voor deze dienst',klasse:'pr-notities',html:notities.map(function(n,i){return '<div class="pr-kaart"><div class="pr-notitie-kop">'+(i+1)+'. '+esc(n.ploeg_id?ploegNaam(n.ploeg_id):'Hele post')+'</div>'+esc(n.tekst)+(n.bron?'<div class="pr-meta">Bron: '+esc(n.bron)+'</div>':'')+'</div>';}).join('')});
+    else dias.push({titel:'Dienstnotities',sub:notities.length+' '+(notities.length===1?'notitie':'notities')+' voor deze dienst',klasse:'pr-notities',html:notities.map(function(n,i){return '<div class="pr-kaart"><div class="pr-notitie-kop">'+(i+1)+'. '+esc(n.ploeg_id?ploegNaam(n.ploeg_id):'Hele post')+'</div>'+esc(n.tekst)+(bronTekst(n)?'<div class="pr-meta">Bron: '+esc(bronTekst(n))+'</div>':'')+'</div>';}).join('')});
     if(!ploeg && D.notities.ok) dias[dias.length-1].html=prKaart('Dienstdoende ploeg onbekend. Alleen notities voor de hele post worden getoond.','pr-waarschuwing')+dias[dias.length-1].html;
     dias.push(prSectie('overdracht','Open overdrachtspunten','Wat nemen we over van de vorige dienst?'));
     dias.push(prSectie('voertuig','Open voertuigmeldingen','Afwijkingen en aandachtspunten'));
@@ -838,7 +970,7 @@
     document.getElementById("btnVorigeDag").addEventListener("click", function(){ state.datum=startVanDag(new Date(state.datum.getTime()-86400000+3600000)); laadEnRender(); });
     document.getElementById("btnVolgendeDag").addEventListener("click", function(){ state.datum=startVanDag(new Date(state.datum.getTime()+86400000+3600000)); laadEnRender(); });
     document.getElementById("btnVandaag").addEventListener("click", function(){ state.datum=startVanDag(new Date()); laadEnRender(); });
-    supa.rpc("get_rol",{p_persoon_id:state.ik}).then(function(r){ if(r && r.data){ state.rol=r.data; if(!magSchrijven()){ document.getElementById("app").innerHTML='<div style="padding:30px 10px;text-align:center"><p>De dienstbriefing is alleen voor bevelvoerders en ploegcommandanten.</p><a class="link" href="./webindex.html">‹ Terug naar de hub</a></div>'; return; } document.getElementById("presentatieStart").classList.remove("hidden"); if(state.data) render(); } });
+    supa.rpc("get_rol",{p_persoon_id:state.ik}).then(function(r){ if(r && r.data){ state.rol=r.data; if(!magSchrijven()){ document.getElementById("app").innerHTML='<div style="padding:30px 10px;text-align:center"><p>De dienstbriefing is alleen voor bevelvoerders en ploegcommandanten.</p><a class="link" href="./webindex.html">‹ Terug naar de hub</a></div>'; return; } document.getElementById("presentatieStart").classList.remove("hidden"); snelNieuw(); if(state.data) render(); } });
     laadEnRender();
     setInterval(laadEnRender, 60000);
   }
