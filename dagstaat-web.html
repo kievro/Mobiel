@@ -8,7 +8,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="./herlaad.js"></script>
@@ -3067,9 +3066,76 @@ function bestandsnaamDagstaat(postId, ploegNaam, datumStr){
   const sl=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^post\s+/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
   return [sl(postNaam(postId)), sl(ploegNaam), datumStr].filter(Boolean).join('-');
 }
+// ===== Zelfstandige XLSX-schrijver (geen externe bibliotheek nodig; ondersteunt kleuren, randen, samenvoegen, liggend printen) =====
+function xlsxCrc32(b){ if(!xlsxCrc32.t){ xlsxCrc32.t=[]; for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; xlsxCrc32.t[n]=c>>>0; } }
+  let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c=xlsxCrc32.t[(c^b[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function xlsxZip(files){
+  const enc=new TextEncoder(); const parts=[]; const cen=[]; let off=0;
+  const u16=n=>[n&255,(n>>8)&255], u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+  files.forEach(f=>{
+    const name=enc.encode(f.name), data=enc.encode(f.text), crc=xlsxCrc32(data);
+    const lh=Uint8Array.from([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]);
+    parts.push(lh,name,data);
+    cen.push(Uint8Array.from([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),name);
+    off+=lh.length+name.length+data.length;
+  });
+  let cenLen=0; cen.forEach(x=>cenLen+=x.length);
+  const end=Uint8Array.from([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cenLen),...u32(off),...u16(0)]);
+  const all=[...parts,...cen,end]; let tot=0; all.forEach(x=>tot+=x.length);
+  const out=new Uint8Array(tot); let p=0; all.forEach(x=>{out.set(x,p);p+=x.length;}); return out;
+}
+function xlsxBytes(o){
+  // o: {aoa, stijlen:{"r,c":stijl}, merges:[{s:{r,c},e:{r,c}}], cols:[breedte], rowHts:{r:hoogte}, sheetNaam}
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const colL=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
+  const stijlen=Object.assign({},o.stijlen);
+  // randen/vulling ook op de overige cellen van een samengevoegd bereik
+  o.merges.forEach(m=>{ const st=stijlen[m.s.r+','+m.s.c]; if(!st) return;
+    for(let r=m.s.r;r<=m.e.r;r++)for(let c=m.s.c;c<=m.e.c;c++){ const k=r+','+c; if(!stijlen[k]) stijlen[k]=st; } });
+  const fonts=['<font><sz val="11"/><name val="Calibri"/></font>'], fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'];
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>'];
+  const xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']; const xfMap={};
+  const idx=(arr,x)=>{let i=arr.indexOf(x); if(i<0){arr.push(x); i=arr.length-1;} return i;};
+  const rgb=c=>{ let h=String(c).replace('#','').toUpperCase(); if(/^[0-9A-F]{3}$/.test(h)) h=h.split('').map(x=>x+x).join(''); if(/^[0-9A-F]{8}$/.test(h)) return h; return /^[0-9A-F]{6}$/.test(h) ? 'FF'+h : 'FF000000'; };
+  const stijlId=st=>{ if(!st) return 0; const key=JSON.stringify(st); if(xfMap[key]!==undefined) return xfMap[key];
+    const f=st.font||{}; const fx='<font>'+(f.bold?'<b/>':'')+(f.italic?'<i/>':'')+'<sz val="'+(f.sz||11)+'"/>'+(f.color&&f.color.rgb?'<color rgb="'+rgb(f.color.rgb)+'"/>':'')+'<name val="Calibri"/></font>';
+    const fi=idx(fonts,fx);
+    let fl=0; if(st.fill&&st.fill.fgColor&&st.fill.fgColor.rgb) fl=idx(fills,'<fill><patternFill patternType="solid"><fgColor rgb="'+rgb(st.fill.fgColor.rgb)+'"/><bgColor indexed="64"/></patternFill></fill>');
+    const bo=st.border?1:0; const a=st.alignment||{};
+    const al=(a.horizontal||a.vertical||a.wrapText)?'<alignment'+(a.horizontal?' horizontal="'+a.horizontal+'"':'')+(a.vertical?' vertical="'+(a.vertical==='center'?'center':a.vertical)+'"':'')+(a.wrapText?' wrapText="1"':'')+'/>':'';
+    const xf='<xf numFmtId="0" fontId="'+fi+'" fillId="'+fl+'" borderId="'+bo+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1"'+(al?' applyAlignment="1">'+al+'</xf>':'/>');
+    xfs.push(xf); xfMap[key]=xfs.length-1; return xfMap[key]; };
+  const nR=o.aoa.length; let nC=0; o.aoa.forEach(r=>{nC=Math.max(nC,r.length);});
+  let rows='';
+  for(let r=0;r<nR;r++){
+    let cs='';
+    for(let c=0;c<nC;c++){
+      const v=o.aoa[r][c]; const st=stijlen[r+','+c]; const ref=colL(c)+(r+1);
+      const sid=stijlId(st);
+      if(v===undefined||v===null||v===''){ if(sid) cs+='<c r="'+ref+'" s="'+sid+'"/>'; }
+      else if(typeof v==='number') cs+='<c r="'+ref+'"'+(sid?' s="'+sid+'"':'')+'><v>'+v+'</v></c>';
+      else cs+='<c r="'+ref+'"'+(sid?' s="'+sid+'"':'')+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';
+    }
+    const ht=o.rowHts&&o.rowHts[r];
+    rows+='<row r="'+(r+1)+'"'+(ht?' ht="'+ht+'" customHeight="1"':'')+'>'+cs+'</row>';
+  }
+  const cols='<cols>'+o.cols.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>';
+  const mer=o.merges.length?'<mergeCells count="'+o.merges.length+'">'+o.merges.map(m=>'<mergeCell ref="'+colL(m.s.c)+(m.s.r+1)+':'+colL(m.e.c)+(m.e.r+1)+'"/>').join('')+'</mergeCells>':'';
+  const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'+colL(nC-1)+nR+'"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+cols+'<sheetData>'+rows+'</sheetData>'+mer+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return xlsxZip([
+    {name:'[Content_Types].xml',text:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:'_rels/.rels',text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',text:H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+esc(o.sheetNaam||'Dagstaat')+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',text:styles},
+    {name:'xl/worksheets/sheet1.xml',text:sheet}
+  ]);
+}
+
 function exporteerDagstaatAlsExcel(){
   // Zelfde inhoud en opbouw als de printweergave (renderPrintView), maar dan als Excel-bestand.
-  if(typeof XLSX==='undefined'){ alert('Kon de Excel-bibliotheek niet laden (geen internetverbinding?).'); return false; }
   const cfg = State.config, dagData = State.dag, postId = State.currentPost;
   if(!dagData || !dagData.ploegAanDienst){ alert('Er is nog geen ploeg aan dienst ingesteld voor deze dag — niets om te exporteren.'); return false; }
   const datumStr = fmtKey(State.currentDate);
@@ -3092,7 +3158,7 @@ function exporteerDagstaatAlsExcel(){
 
   // Kop
   let r = rij([cfg.kazerneNaam||'', '', '', dateLabel]);
-  zet(r,0,{font:{bold:true,sz:15}}); zet(r,nCol-1,{font:{bold:true,sz:12},alignment:{horizontal:'right'}});
+  zet(r,0,{font:{bold:true,sz:15}}); zet(r,3,{font:{bold:true,sz:12},alignment:{horizontal:'right'}});
   merges.push({s:{r,c:0},e:{r,c:2}}); if(nCol>4) merges.push({s:{r,c:3},e:{r,c:nCol-1}});
   // datum staat in kolom D (index 3); bij exact 4 kolommen niet mergen
   r = rij([`${postNaam(postId)} — Ploeg aan dienst: ${ploegNaam||'—'}`]);
@@ -3152,24 +3218,13 @@ function exporteerDagstaatAlsExcel(){
   rij([]);
   r = rij(['Geëxporteerd op '+new Date().toLocaleString('nl-NL')]); zet(r,0,{font:{sz:8,color:{rgb:'777777'}}});
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  Object.keys(stijlen).forEach(k=>{
-    const [rr,cc]=k.split(',').map(Number);
-    const adres = XLSX.utils.encode_cell({r:rr,c:cc});
-    if(!ws[adres]) ws[adres] = {t:'s', v:''};
-    ws[adres].s = stijlen[k];
-  });
-  // randen ook op lege cellen binnen samengevoegde bereiken (bijzonderheden/oefeningen)
-  ws['!merges'] = merges;
-  ws['!cols'] = [{wch:24},{wch:22},{wch:11}, ...blokken.map(()=>({wch:20}))];
-  ws['!rows'] = aoa.map((x,i)=> i===kopR ? {hpt:32} : undefined);
-  ws['!pageSetup'] = {orientation:'landscape', paperSize:9, fitToWidth:1, fitToHeight:0};
-  ws['!sheetPr'] = {pageSetUpPr:{fitToPage:true}};
-  ws['!margins'] = {left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.3,footer:0.3};
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Dagstaat');
-  XLSX.writeFile(wb, bestandsnaamDagstaat(postId, ploegNaam, datumStr)+'.xlsx', {cellStyles:true});
+  const bytes = xlsxBytes({aoa, stijlen, merges, cols:[24,22,11, ...blokken.map(()=>20)], rowHts:{[kopR]:32}, sheetNaam:'Dagstaat'});
+  const blob = new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = bestandsnaamDagstaat(postId, ploegNaam, datumStr)+'.xlsx';
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
   return true;
 }
 
