@@ -83,6 +83,12 @@
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:40;display:flex;align-items:flex-end;justify-content:center;}
   .sheet-in{background:var(--surface);border-top:1px solid var(--border);border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:16px 16px 28px;}
   .veld{margin-top:12px;}
+  .doel-post{border-left:4px solid var(--border,#444);background:rgba(255,255,255,.03);border-radius:6px;padding:6px 10px;margin:6px 0;}
+  .doel-post.actief{border-left-color:var(--red,#E5382B);background:rgba(229,56,43,.08);}
+  .veld .doel-post label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;color:inherit;text-transform:none;letter-spacing:0;margin:5px 0;}
+  .veld .doel-post .doel-kop{font-size:16px;}
+  .doel-ploegen{display:flex;flex-wrap:wrap;gap:2px 18px;margin-left:26px;}
+  .doel-post input[type=checkbox]{width:20px;height:20px;flex:none;}
   .veld label{display:block;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;}
 
   #voorlees{position:fixed;inset:0;background:#0B0E12;z-index:60;display:flex;flex-direction:column;padding:16px;}
@@ -717,25 +723,50 @@
   function ploegLabel(n){ return n && n.ploeg_id ? ploegNaam(n.ploeg_id) : "de hele post"; }
 
   // ---------- formulier (nieuw / bewerken) ----------
-  function doelgroepOpties(huidig){
-    var opties=[], dagPloeg = state.data && state.data.dag && state.data.dag.ploegAanDienst;
-    if(state.mijnPloeg) opties.push([state.mijnPloeg, "Mijn ploeg ("+ploegNaam(state.mijnPloeg)+")"]);
-    if(magAlles() && dagPloeg && dagPloeg!==state.mijnPloeg) opties.push([dagPloeg, ploegNaam(dagPloeg)+" (aan dienst)"]);
-    if(huidig && huidig.ploeg_id && !opties.some(function(o){return o[0]===huidig.ploeg_id;})) opties.push([huidig.ploeg_id, ploegNaam(huidig.ploeg_id)]);
-    opties.push(["", "Hele post (iedereen)"]);
-    return opties;
+  // Alle ploegen per post (voor de keuze "Voor wie"); wordt één keer geladen.
+  async function laadAllePloegen(){
+    if(state.ploegenAlle && state.ploegenAlle.length) return;
+    try{ state.ploegenAlle = await sbSelect("ploegen?select=id,naam,post_id&order=id"); }catch(e){ state.ploegenAlle = state.ploegenAlle||[]; }
   }
-  function formulier(n, voor){
+  function postLijst(){ return [].map.call(document.querySelectorAll("#postSelect option"), function(o){ return {id:o.value, naam:o.textContent}; }); }
+  // Aanvinklijst: per post "hele post" of losse ploegen. Standaard: de gekozen post (en je eigen ploeg als dat je eigen post is).
+  function doelHtml(n){
+    var huidigPost = n ? n.post_id : postId();
+    var mijnPost = ((state.personen||[]).filter(function(x){return x.id===state.ik;})[0]||{}).post_id;
+    var h='';
+    postLijst().forEach(function(p){
+      var ploegen=(state.ploegenAlle||[]).filter(function(x){return x.post_id===p.id;});
+      var isHuidig = p.id===huidigPost;
+      var heleAan = isHuidig && (n ? !n.ploeg_id : !(state.mijnPloeg && mijnPost===p.id));
+      h+='<div class="doel-post'+(isHuidig?' actief':'')+'" data-post="'+esc(p.id)+'">'
+        +'<label class="doel-kop"><input type="checkbox" class="doelHele" value="'+esc(p.id)+'"'+(heleAan?' checked':'')+'> <b>'+esc(p.naam)+'</b> — hele post</label>'
+        +'<div class="doel-ploegen">'+ploegen.map(function(pl){
+            var aan = isHuidig && (n ? n.ploeg_id===pl.id : (state.mijnPloeg===pl.id));
+            return '<label><input type="checkbox" class="doelPloeg" value="'+esc(pl.id)+'" data-post="'+esc(p.id)+'"'+(aan?' checked':'')+(heleAan?' disabled':'')+'> '+esc(pl.naam)+'</label>';
+          }).join("")+'</div></div>';
+    });
+    return '<div id="fDoel">'+h+'</div>';
+  }
+  function doelKeuze(){ // lijst met {post_id, ploeg_id}
+    var uit=[];
+    document.querySelectorAll("#fDoel .doel-post").forEach(function(blok){
+      var post=blok.getAttribute("data-post"), hele=blok.querySelector(".doelHele");
+      if(hele.checked){ uit.push({post_id:post, ploeg_id:null}); return; }
+      blok.querySelectorAll(".doelPloeg:checked").forEach(function(c){ uit.push({post_id:post, ploeg_id:c.value}); });
+    });
+    return uit;
+  }
+  async function formulier(n, voor){
     voor = voor || {};
+    await laadAllePloegen();
     state.sheetOpen=true;
-    var opties=doelgroepOpties(n), d=sleutel(state.datum);
+    var d=sleutel(state.datum);
     var h='<div class="sheet" id="sheet"><div class="sheet-in"><h2 style="font-size:22px;text-transform:uppercase">'+(n?"Notitie bewerken":"Nieuwe notitie")+'</h2>'
-      +'<div style="margin:-4px 0 10px;font-size:14px">Voor post: <strong>'+esc(postNaamVan(n?n.post_id:postId()))+'</strong></div>'
       +'<div class="rij-knoppen" style="margin:0 0 8px"><button class="btn" id="fPlak" type="button">📋 Plak uit mail/WhatsApp</button><button class="btn" id="fSchoon" type="button">✨ Opschonen</button></div>'
       +'<div class="veld"><label>Tekst</label><textarea id="fTekst" placeholder="Wat moet de ploeg weten?">'+esc(n?n.tekst:(voor.tekst||""))+'</textarea></div>'
       +'<div class="veld"><label>Waar komt het vandaan?</label><select id="fBronType">'+BRON_TYPES.map(function(b){return '<option value="'+b[0]+'"'+((n&&n.bron_type||"")===b[0]?" selected":"")+'>'+esc(b[1])+'</option>';}).join("")+'</select></div>'
       +'<div class="veld"><label>Van wie (optioneel)</label><input type="text" id="fBron" placeholder="bijv. Niels, meldkamer, overdracht Ploeg A" value="'+esc(n&&n.bron||"")+'"></div>'
-      +'<div class="veld"><label>Voor wie</label><select id="fDoel">'+opties.map(function(o){return '<option value="'+esc(o[0])+'"'+((n?(n.ploeg_id||""):opties[0][0])===o[0]?" selected":"")+'>'+esc(o[1])+'</option>';}).join("")+'</select></div>'
+      +'<div class="veld"><label>Voor wie (vink één of meer aan)</label>'+doelHtml(n)+'</div>'
       +'<div class="veld"><label>Wie ziet dit?</label><select id="fZicht">'+ZICHT_OPTIES.map(function(z){return '<option value="'+z[0]+'"'+(((n&&n.zichtbaarheid)||"iedereen")===z[0]?" selected":"")+'>'+esc(z[1])+'</option>';}).join("")+'</select></div>'
       +'<div class="veld"><label>Zichtbaar vanaf</label><input type="date" id="fVan" value="'+esc(n?n.datum:d)+'"></div>'
       +'<div class="veld"><label>Tot en met (leeg = tot je hem op klaar zet)</label><input type="date" id="fTot" value="'+esc(n&&n.eind_datum||"")+'"></div>'
@@ -744,6 +775,8 @@
     document.getElementById("sheetHouder").innerHTML=h;
     function sluit(){ state.sheetOpen=false; document.getElementById("sheetHouder").innerHTML=""; }
     document.getElementById("fSluit").onclick=function(){ sluit(); laadEnRender(); };
+    document.querySelectorAll("#fDoel .doelHele").forEach(function(c){ c.onchange=function(){
+      var blok=c.closest(".doel-post"); blok.querySelectorAll(".doelPloeg").forEach(function(p){ p.disabled=c.checked; if(c.checked) p.checked=false; }); }; });
     function pasToe(res, melding){
       document.getElementById("fTekst").value=res.tekst;
       if(res.bron_type) document.getElementById("fBronType").value=res.bron_type;
@@ -765,13 +798,18 @@
     async function opslaan(status){
       var tekst=document.getElementById("fTekst").value.trim();
       if(!tekst){ toast("Typ eerst de tekst van de notitie."); return; }
-      var rij={ tekst:tekst, bron:document.getElementById("fBron").value.trim()||null, bron_type:document.getElementById("fBronType").value||null, zichtbaarheid:document.getElementById("fZicht").value||"iedereen", ploeg_id:document.getElementById("fDoel").value||null,
+      var doelen=doelKeuze();
+      if(!doelen.length){ toast("Vink aan voor wie de notitie is (een post of een ploeg)."); return; }
+      var basis={ tekst:tekst, bron:document.getElementById("fBron").value.trim()||null, bron_type:document.getElementById("fBronType").value||null, zichtbaarheid:document.getElementById("fZicht").value||"iedereen",
                 datum:document.getElementById("fVan").value||sleutel(state.datum), eind_datum:document.getElementById("fTot").value||null, status:status, gewijzigd_op:new Date().toISOString() };
-      var r;
-      if(n) r=await supa.from("dienstnotities").update(rij).eq("id",n.id);
-      else r=await supa.from("dienstnotities").insert(Object.assign({post_id:postId(), aangemaakt_door_id:state.ik, volgorde:(state.notities.length+1)*10}, rij));
-      if(r.error){ toast(/zichtbaarheid|bron_type/.test(r.error.message||"") ? "Opslaan mislukt: draai eerst sql-dienststart/2-zichtbaarheid-bron.sql in Supabase." : "Opslaan mislukt: "+r.error.message); return; }
-      sluit(); toast(status==="gepubliceerd"?"Gepubliceerd":"Bewaard als concept"); await laadEnRender();
+      var r, rest=doelen.slice(), volg=(state.notities.length+1)*10;
+      if(n){ var eerste=rest.shift(); r=await supa.from("dienstnotities").update(Object.assign({post_id:eerste.post_id, ploeg_id:eerste.ploeg_id}, basis)).eq("id",n.id); }
+      if((!r||!r.error) && rest.length){
+        r=await supa.from("dienstnotities").insert(rest.map(function(d,i){ return Object.assign({aangemaakt_door_id:state.ik, volgorde:volg+i*10}, basis, d); }));
+      }
+      if(r.error){ toast(/zichtbaarheid|bron_type/.test(r.error.message||"") ? "Opslaan mislukt: draai eerst sql-dienststart/2-zichtbaarheid-bron.sql in Supabase." : (/row-level security/.test(r.error.message||"") ? "Opslaan mislukt: je mag (nog) geen notities voor een andere ploeg maken. Draai sql-dienststart/3-notitie-doelgroep.sql in Supabase." : "Opslaan mislukt: "+r.error.message)); return; }
+      var namen=doelen.map(function(d){ return postNaamVan(d.post_id)+(d.ploeg_id?" "+ploegNaam(d.ploeg_id):""); });
+      sluit(); toast((status==="gepubliceerd"?"Gepubliceerd voor: ":"Concept bewaard voor: ")+namen.join(", ")); await laadEnRender();
     }
     document.getElementById("fConcept").onclick=function(){ opslaan("concept"); };
     document.getElementById("fPubl").onclick=function(){ opslaan("gepubliceerd"); };
