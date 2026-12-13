@@ -21,25 +21,28 @@
   .naam-item{padding:10px 14px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;margin-top:6px;cursor:pointer;font-size:14px;color:var(--text);}
   .naam-item:hover{border-color:var(--red);}
 
-  #app{max-width:1040px;margin:0 auto;padding:22px 20px 40px;}
-  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+  #app{max-width:1180px;margin:0 auto;padding:12px 20px 24px;}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
   .brand{font-family:var(--font-display);font-weight:700;font-size:18px;text-transform:uppercase;}
   .brand small{display:block;font-family:var(--font-body);font-weight:400;font-size:10.5px;color:var(--text-muted);text-transform:none;}
 
 
-  .tegel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;}
-  .groep-kop{font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);margin:26px 0 10px;}
+  .groep{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:8px;margin-top:8px;}
+  .groep .groep-kop{margin:0;font-size:13px;}
+  @media(max-width:760px){.groep{grid-template-columns:1fr;gap:2px}.groep .groep-kop{margin-top:6px}}
+  .tegel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;}
+  .groep-kop{font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);margin:14px 0 6px;}
   .tegel:hover{border-color:var(--red);}
   .mobiel-link{display:inline-block;margin-top:26px;color:var(--text-muted);font-size:13px;}
   .mededeling-item{background:#232b34;border-left:4px solid #D7E100;padding:10px 14px;font-size:14px;font-weight:600;border-radius:8px;margin-bottom:10px;}
   .mededeling-item.belangrijk{background:#3a1613;border-left-color:#e33629;color:#ffb3a8;}
   .tegel{position:relative;}
   .tegel-bolletje{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;font-family:var(--font-body);font-weight:700;font-size:12px;min-width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 0 0 2px var(--bg);pointer-events:none;}
-  .tegel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px 14px;text-align:center;text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;transition:border-color 0.15s;}
+  .tegel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 8px;text-align:center;text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:3px;transition:border-color 0.15s;}
   .tegel:active{border-color:var(--red);}
-  .tegel-icoon{font-size:34px;}
-  .tegel-naam{font-family:var(--font-display);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:0.02em;}
-  .tegel-sub{font-size:11px;color:var(--text-muted);}
+  .tegel-icoon{font-size:22px;line-height:1.1;}
+  .tegel-naam{font-family:var(--font-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:0.02em;}
+  .tegel-sub{font-size:10.5px;line-height:1.25;color:var(--text-muted);}
   .footer-note{font-size:11px;color:var(--text-muted);text-align:center;margin-top:24px;}
 </style>
 <!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
@@ -176,14 +179,14 @@
     var html = "";
     // Start dienst (briefing/presentatie aan het begin van de dienst): alleen voor beheer, pco en bevelvoerder
     if(rol && ["beheer","pco","bevelvoerder"].indexOf(rol) !== -1){
-      html += '<a class="tegel" href="./dienststart-web-presentatie.html" style="margin-top:6px;border-color:var(--red);flex-direction:row;justify-content:center;gap:16px;padding:22px 14px;"><div class="tegel-icoon">🚨</div><div><div class="tegel-naam" style="font-size:22px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen — om te presenteren</div></div></a>';
+      html += '<a class="tegel" href="./dienststart-web-presentatie.html" style="margin-top:6px;border-color:var(--red);flex-direction:row;justify-content:center;gap:12px;padding:12px 14px;"><div class="tegel-icoon">🚨</div><div><div class="tegel-naam" style="font-size:18px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen — om te presenteren</div></div></a>';
     }
     GROEPEN.forEach(function(g){
       var zichtbaar = g.tegels.filter(function(t){ return !t.rollen || (rol && t.rollen.indexOf(rol) !== -1); });
       if(!zichtbaar.length) return;
-      html += '<div class="groep-kop">'+escapeHtml(g.titel)+'</div><div class="tegel-grid">'+zichtbaar.map(function(t){
+      html += '<div class="groep"><div class="groep-kop">'+escapeHtml(g.titel)+'</div><div class="tegel-grid">'+zichtbaar.map(function(t){
         return '<a class="tegel" href="'+escapeHtml(t.href)+'"><div class="tegel-icoon">'+t.icoon+'</div><div class="tegel-naam">'+escapeHtml(t.naam)+'</div><div class="tegel-sub">'+escapeHtml(t.sub)+'</div></a>';
-      }).join("")+'</div>';
+      }).join("")+'</div></div>';
     });
     document.getElementById("tegelsWrap").innerHTML = html || '<div style="color:var(--text-muted)">Voor jouw rol zijn hier geen onderdelen beschikbaar.</div>';
   }
