@@ -148,7 +148,7 @@
 </div>
 
 <div id="app" class="hidden">
-  <div id="kopPlek"><a href="./index.html" class="terug-link" style="font-size:15px;font-weight:600;color:#fff;">‹ Brandweer Mobiel</a></div>
+  <div id="kopPlek"><a href="./index.html" class="terug-link" id="terugStatisch" style="font-size:15px;font-weight:600;color:#fff;">‹ Brandweer Mobiel</a></div>
   <div class="topbar">
     <div class="brand">VOERTUIGCONTROLE<small id="ingelogdAls"></small></div>
   </div>
@@ -174,7 +174,9 @@
   if(window.Herlaad) Herlaad.start(supa, { app: 'voertuigcontrole', veilig: function(){ return scherm === "lijst"; } });
   if(window.Kop){
     Kop.start({ client: supa, ververs: function(){ if(scherm === "lijst") return laadEnRenderLijst(); } });
-    Kop.plaats('kopPlek', { terug: { tekst: 'Brandweer Mobiel', href: './index.html' }, ververs: true, meldingen: true });
+    var TERUG=(function(){ var hub=false; try{ if(/[?&]hub=1/.test(location.search)) sessionStorage.setItem('vc-via-hub','1'); else if(/index\.html/.test(document.referrer)) sessionStorage.setItem('vc-via-hub','0'); hub=sessionStorage.getItem('vc-via-hub')==='1'; }catch(e){} return hub?{tekst:'Hub',href:'./webindex.html'}:{tekst:'Brandweer Mobiel',href:'./index.html'}; })();
+    window.__TERUG=TERUG;
+    Kop.plaats('kopPlek', { terug: { tekst: TERUG.tekst, href: TERUG.href }, ververs: true, meldingen: true });
   }
   // Houdt de losse headers (gebruikt door sbSelect) altijd synchroon met de
   // sessie die de bibliotheek zelf bijhoudt -- ook bij een automatische
@@ -274,7 +276,7 @@
     var inhoud = document.getElementById("inhoud");
     inhoud.innerHTML = '<div class="empty">Bezig met laden…</div>';
     scherm = "lijst";
-    if(window.Kop) Kop.zetNav({ terug: { tekst: 'Brandweer Mobiel', href: './index.html' }, ververs: true, meldingen: true });
+    if(window.Kop) Kop.zetNav({ terug: { tekst: (window.__TERUG||{tekst:'Brandweer Mobiel'}).tekst, href: (window.__TERUG||{href:'./index.html'}).href }, ververs: true, meldingen: true });
     if(voorVrijgave()){
       inhoud.innerHTML = '<div class="card"><div class="empty">Voertuigcontroles worden elke dag om 07:00 vrijgegeven. Kom straks terug.</div></div>';
       document.getElementById("footerNote").textContent = "";
