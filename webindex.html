@@ -176,9 +176,16 @@
       var rolRes = await supa.from("personeel_auth").select("rol").eq("persoon_id", persoonId).maybeSingle();
       rol = rolRes.data && rolRes.data.rol;
     }catch(e){ rol = null; }
+    // Alleen voor beheer: de hub bekijken alsof je een andere rol hebt (alleen weergave van de tegels).
+    var echteRol = rol, bekijkAls = null;
+    if(echteRol === "beheer"){
+      try{ bekijkAls = sessionStorage.getItem("hub-bekijk-als") || null; }catch(e){}
+      if(bekijkAls) rol = bekijkAls;
+    }
     var html = "";
+    if(echteRol === "beheer") html += rolKijkerHtml(bekijkAls);
     // Start dienst (briefing/presentatie aan het begin van de dienst): alleen voor beheer, pco en bevelvoerder
-    if(rol && ["beheer","pco","bevelvoerder"].indexOf(rol) !== -1){
+    if(rol && START_ROLLEN.indexOf(rol) !== -1){
       html += '<a class="tegel" href="./dienststart-web-presentatie.html" style="margin-top:6px;border-color:var(--red);flex-direction:row;justify-content:center;gap:12px;padding:12px 14px;"><div class="tegel-icoon">🚨</div><div><div class="tegel-naam" style="font-size:18px;">Start dienst</div><div class="tegel-sub">Briefing: notities, bezetting, meldingen — om te presenteren</div></div></a>';
     }
     GROEPEN.forEach(function(g){
@@ -189,6 +196,23 @@
       }).join("")+'</div></div>';
     });
     document.getElementById("tegelsWrap").innerHTML = html || '<div style="color:var(--text-muted)">Voor jouw rol zijn hier geen onderdelen beschikbaar.</div>';
+    var kies = document.getElementById("bekijkAls");
+    if(kies) kies.onchange = function(){ try{ if(kies.value) sessionStorage.setItem("hub-bekijk-als", kies.value); else sessionStorage.removeItem("hub-bekijk-als"); }catch(e){} toonTegels(persoonId); };
+  }
+
+  // ---------- rolkijker (alleen beheer) ----------
+  var ALLE_ROLLEN = ["manschap","instructeur","oefenplanner","roosterplanning","bevelvoerder","pco","beheer"];
+  var START_ROLLEN = ["beheer","pco","bevelvoerder"];
+  function rolKijkerHtml(bekijkAls){
+    var opties = '<option value="">Mijn eigen rol (beheer)</option>' + ALLE_ROLLEN.map(function(r){ return '<option value="'+r+'"'+(bekijkAls===r?' selected':'')+'>'+r+'</option>'; }).join("");
+    var rijen = [{naam:"🚨 Start dienst", rollen:START_ROLLEN}];
+    GROEPEN.forEach(function(g){ g.tegels.forEach(function(t){ rijen.push({naam:t.icoon+" "+t.naam, rollen:t.rollen}); }); });
+    var tabel = '<table style="border-collapse:collapse;font-size:12px;margin-top:8px"><tr><th style="text-align:left;padding:3px 8px 3px 0">Onderdeel</th>'+ALLE_ROLLEN.map(function(r){return '<th style="padding:3px 6px;font-weight:600">'+r+'</th>';}).join("")+'</tr>'
+      + rijen.map(function(x){ return '<tr style="border-top:1px solid var(--border)"><td style="padding:3px 8px 3px 0">'+escapeHtml(x.naam)+'</td>'+ALLE_ROLLEN.map(function(r){ var ja=!x.rollen||x.rollen.indexOf(r)!==-1; return '<td style="text-align:center;padding:3px 6px;color:'+(ja?'#4CAF7D':'var(--text-muted)')+'">'+(ja?'✓':'–')+'</td>'; }).join("")+'</tr>'; }).join("")+'</table>';
+    return '<div style="margin:0 0 10px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;font-size:12px">'
+      + '<label style="color:var(--text-muted)">Beheer: hub bekijken als </label><select id="bekijkAls" style="margin-left:4px">'+opties+'</select>'
+      + (bekijkAls ? '<div style="margin-top:6px;color:var(--amber,#F5A623)">Je bekijkt nu de hub als <strong>'+escapeHtml(bekijkAls)+'</strong>. Dit is alleen een voorbeeld van de tegels; de pagina\'s zelf controleren nog steeds je echte rol.</div>' : '')
+      + '<details style="margin-top:6px"><summary style="cursor:pointer">Overzicht: welke rol ziet wat</summary>'+tabel+'</details></div>';
   }
 
   async function toonMededelingen(persoonId){
