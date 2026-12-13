@@ -3151,7 +3151,12 @@ function exporteerDagstaatAlsExcel(){
   const rand = {style:'thin', color:{rgb:'999999'}};
   const randen = {top:rand,bottom:rand,left:rand,right:rand};
   const hex = h => String(h||'').replace('#','').toUpperCase();
-  const aoa = [], merges = [];
+  const aoa = [], merges = [], hoogtes = {};
+  const breedteTotaal = 24+22+11+blokken.length*20;
+  const regelHoogte = tekst=>{ // schat het aantal regels van een samengevoegde, omlopende cel
+    const n = String(tekst).split('\n').reduce((som,l)=>som+Math.max(1,Math.ceil(l.length*1.1/breedteTotaal)),0);
+    return Math.max(18, n*15+4);
+  };
   const stijlen = {}; // "r,c" -> stijl
   const zet = (r,c,st)=>{ stijlen[r+','+c]=st; };
   const rij = (arr)=>{ const r=aoa.length; const x=arr.slice(); while(x.length<nCol) x.push(''); aoa.push(x); return r; };
@@ -3167,6 +3172,7 @@ function exporteerDagstaatAlsExcel(){
     r = rij(['Bijzonderheden: '+dagData.bijzonderheden]);
     zet(r,0,{font:{bold:false},alignment:{wrapText:true,vertical:'top'},fill:{patternType:'solid',fgColor:{rgb:'FFF8E1'}},border:randen});
     merges.push({s:{r,c:0},e:{r,c:nCol-1}});
+    hoogtes[r]=regelHoogte('Bijzonderheden: '+dagData.bijzonderheden);
   }
   rij([]);
 
@@ -3213,12 +3219,13 @@ function exporteerDagstaatAlsExcel(){
       const rr = rij([tekst]);
       zet(rr,0,{alignment:{wrapText:true,vertical:'top'},border:randen});
       merges.push({s:{r:rr,c:0},e:{r:rr,c:nCol-1}});
+      hoogtes[rr]=regelHoogte(tekst);
     });
   }
   rij([]);
   r = rij(['Geëxporteerd op '+new Date().toLocaleString('nl-NL')]); zet(r,0,{font:{sz:8,color:{rgb:'777777'}}});
 
-  const bytes = xlsxBytes({aoa, stijlen, merges, cols:[24,22,11, ...blokken.map(()=>20)], rowHts:{[kopR]:32}, sheetNaam:'Dagstaat'});
+  const bytes = xlsxBytes({aoa, stijlen, merges, cols:[24,22,11, ...blokken.map(()=>20)], rowHts:Object.assign({[kopR]:32}, hoogtes), sheetNaam:'Dagstaat'});
   const blob = new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
