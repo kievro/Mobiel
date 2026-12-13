@@ -553,7 +553,7 @@
     if(!n) h+='<div class="leeg">Nog geen voertuigindeling gemaakt.</div>';
     if(dag.afwezigen && dag.afwezigen.length) h+='<div class="eyebrow">Afwezig ('+dag.afwezigen.length+')</div><div style="font-size:14px">'+dag.afwezigen.map(function(id){return esc(naamVan(id));}).join(", ")+'</div>';
     if(dag.extraPersonen && dag.extraPersonen.length) h+='<div class="eyebrow">Extra erbij ('+dag.extraPersonen.length+')</div><div style="font-size:14px">'+dag.extraPersonen.map(function(e){return esc(e.naam||naamVan(e.personId));}).join(", ")+'</div>';
-    h+='<a class="link" href="./dagstaatV1.html">Naar de volledige Dagstaat (planning) ›</a>';
+    h+='<a class="link" href="./dagstaat-web.html">Naar de volledige Dagstaat (planning) ›</a>';
     return h;
   }
 
