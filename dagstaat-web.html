@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="./herlaad.js"></script>
@@ -3061,67 +3062,114 @@ function downloadCSV(filename, rijen){
 // het scherm: zelfde rijen/kolommen, zelfde volgorde, en de achtergrondkleur
 // van elke cel komt overeen met het activiteit-type. Bevat bewust geen
 // agenda-gegevens -- puur de rooster-tabel zelf.
+// Bestandsnaam: post-ploeg-datum, bv. arnhem-zuid-ploeg-b-2026-12-15
+function bestandsnaamDagstaat(postId, ploegNaam, datumStr){
+  const sl=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^post\s+/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+  return [sl(postNaam(postId)), sl(ploegNaam), datumStr].filter(Boolean).join('-');
+}
 function exporteerDagstaatAlsExcel(){
+  // Zelfde inhoud en opbouw als de printweergave (renderPrintView), maar dan als Excel-bestand.
   if(typeof XLSX==='undefined'){ alert('Kon de Excel-bibliotheek niet laden (geen internetverbinding?).'); return false; }
   const cfg = State.config, dagData = State.dag, postId = State.currentPost;
   if(!dagData || !dagData.ploegAanDienst){ alert('Er is nog geen ploeg aan dienst ingesteld voor deze dag — niets om te exporteren.'); return false; }
   const datumStr = fmtKey(State.currentDate);
+  const dateLabel = State.currentDate.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const ploegNaam = (cfg.ploegen.find(p=>p.id===dagData.ploegAanDienst)||{}).naam || '';
-  const rijen = sorteerOpVoertuigIndeling(getPersonRijenVoorDag(dagData), dagData, postId);
-  if(!rijen.length){ alert('Nog niemand ingedeeld vandaag — niets om te exporteren.'); return false; }
+  const rijenAlles = sorteerOpVoertuigIndeling(getPersonRijenVoorDag(dagData), dagData, postId);
+  const rijen = rijenAlles.filter(r=>functieKolomRegels(dagData, postId, r.rowId).length>0 && !isVrijeDienstPersoon(dagData, r.rowId));
+  if(!rijen.length){ alert('Niemand met een toegewezen functie — niets om te exporteren.'); return false; }
+  const blokken = zichtbareWerkblokken(dagData, rijen);
+  const vcVoertuigen = (State.vcVoertuigen||[]).filter(v=>v.post_id===postId && v.actief);
+  const nCol = 3 + blokken.length;
 
-  const kopregel = [`Dagstaat ${postNaam(postId)} — ${datumStr} — ${ploegNaam}`];
-  const headerRij = ['Naam', 'Functie', ...cfg.werkblokken.map(b=>`${b.naam} (${b.start}–${b.eind})`)];
-  const dataRijen = rijen.map(r=>{
-    const functieRegels = functieKolomRegels(dagData, postId, r.rowId);
-    const functieTekst = functieRegels.length ? functieRegels.join(', ') : '—';
-    const blokTeksten = cfg.werkblokken.map(b=>{
-      if(b.id==='briefing'){
-        return isVrijeDienstPersoon(dagData, r.rowId) ? 'Vrije dienst' : 'Briefing & voertuigcontrole';
-      }
-      const cel = getCel(dagData, r.rowId, b.id);
+  const rand = {style:'thin', color:{rgb:'999999'}};
+  const randen = {top:rand,bottom:rand,left:rand,right:rand};
+  const hex = h => String(h||'').replace('#','').toUpperCase();
+  const aoa = [], merges = [];
+  const stijlen = {}; // "r,c" -> stijl
+  const zet = (r,c,st)=>{ stijlen[r+','+c]=st; };
+  const rij = (arr)=>{ const r=aoa.length; const x=arr.slice(); while(x.length<nCol) x.push(''); aoa.push(x); return r; };
+
+  // Kop
+  let r = rij([cfg.kazerneNaam||'', '', '', dateLabel]);
+  zet(r,0,{font:{bold:true,sz:15}}); zet(r,nCol-1,{font:{bold:true,sz:12},alignment:{horizontal:'right'}});
+  merges.push({s:{r,c:0},e:{r,c:2}}); if(nCol>4) merges.push({s:{r,c:3},e:{r,c:nCol-1}});
+  // datum staat in kolom D (index 3); bij exact 4 kolommen niet mergen
+  r = rij([`${postNaam(postId)} — Ploeg aan dienst: ${ploegNaam||'—'}`]);
+  zet(r,0,{font:{sz:11,color:{rgb:'555555'}}}); merges.push({s:{r,c:0},e:{r,c:nCol-1}});
+  if(dagData.bijzonderheden){
+    r = rij(['Bijzonderheden: '+dagData.bijzonderheden]);
+    zet(r,0,{font:{bold:false},alignment:{wrapText:true,vertical:'top'},fill:{patternType:'solid',fgColor:{rgb:'FFF8E1'}},border:randen});
+    merges.push({s:{r,c:0},e:{r,c:nCol-1}});
+  }
+  rij([]);
+
+  // Tabelkop
+  const kopR = rij(['Naam','Functie','Vrt. contr.', ...blokken.map(b=>`${b.naam}\n${b.start}–${b.eind}`)]);
+  for(let c=0;c<nCol;c++) zet(kopR,c,{font:{bold:true},fill:{patternType:'solid',fgColor:{rgb:'E6E9EC'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:randen});
+
+  // Rijen
+  rijen.forEach(rw=>{
+    const functieRegels = functieKolomRegels(dagData, postId, rw.rowId);
+    const labels = functielabelsVoorVoertuigcontrole(dagData, postId, rw.rowId);
+    const vc = vcVoertuigen.filter(v=>labels.some(f=>slug(f)===slug(v.dagstaat_positie))).map(v=>String(v.voertuignummer).slice(-4)).join('\n');
+    const cellen = blokken.map(b=>{
+      const cel = getCel(dagData, rw.rowId, b.id);
       const t = cfg.activiteitTypes.find(x=>x.id===cel.typeId);
-      return cel.tekst ? cel.tekst : (t ? t.naam : '');
+      return {tekst: cel.tekst ? cel.tekst : (t ? t.naam : ''), t};
     });
-    return [r.naam, functieTekst, ...blokTeksten];
+    const rr = rij([rw.naam, functieRegels.join('\n'), vc, ...cellen.map(c=>c.tekst)]);
+    zet(rr,0,{font:{bold:true},alignment:{vertical:'center'},border:randen});
+    zet(rr,1,{alignment:{wrapText:true,vertical:'center'},border:randen});
+    zet(rr,2,{alignment:{wrapText:true,vertical:'center',horizontal:'center'},border:randen});
+    cellen.forEach((c,i)=>{
+      const st = {alignment:{wrapText:true,vertical:'center',horizontal:'center'},border:randen};
+      if(c.t && c.t.kleur && c.t.kleur!=='transparent'){
+        st.fill = {patternType:'solid',fgColor:{rgb:hex(c.t.kleur)}};
+        st.font = {color:{rgb:hex(c.t.tekstKleur||contrastTextColor(c.t.kleur))}};
+      }
+      zet(rr,3+i,st);
+    });
   });
 
-  const aoa = [kopregel, [], headerRij, ...dataRijen];
+  // Oefeningen (zelfde gegevens als de print)
+  const lijst = (State.oefeningen||[]).filter(o=>o.postId===postId && o.datum===datumStr);
+  if(lijst.length){
+    rij([]);
+    r = rij(['Oefening(en)']); zet(r,0,{font:{bold:true,sz:12}});
+    lijst.forEach(o=>{
+      const ploeg = cfg.ploegen.find(p=>p.id===o.ploegId);
+      const blokNamen = (o.blokken||[]).map(bid=>{const b=cfg.werkblokken.find(x=>x.id===bid);return b?b.naam:bid;}).join(', ') || '—';
+      const staf = oefenleidersVan(o).map(x=>x.naam).join(', ') || '—';
+      const kop = `${o.thema}${o.welkeOefening?' — '+o.welkeOefening:''}${o.oefenkaartNummer?' ('+o.oefenkaartNummer+')':''} (${vormLabel(o.vorm)})`;
+      const det = `Ploeg: ${ploeg?ploeg.naam:'—'} · Blokken: ${blokNamen} · Oefenleiding: ${o.oefenleidingType==='extern'?'Extern':'Intern'} — ${staf}${o.vorm==='theorie'?' · Ruimte: '+(o.ruimteGereserveerd?'ja':'nee'):''}`;
+      const tekst = kop+'\n'+det+(o.bijzonderheden?'\nBijzonderheden: '+o.bijzonderheden:'');
+      const rr = rij([tekst]);
+      zet(rr,0,{alignment:{wrapText:true,vertical:'top'},border:randen});
+      merges.push({s:{r:rr,c:0},e:{r:rr,c:nCol-1}});
+    });
+  }
+  rij([]);
+  r = rij(['Geëxporteerd op '+new Date().toLocaleString('nl-NL')]); zet(r,0,{font:{sz:8,color:{rgb:'777777'}}});
+
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!merges'] = [{s:{r:0,c:0}, e:{r:0,c:headerRij.length-1}}];
-  ws['!cols'] = [{wch:22},{wch:22}, ...cfg.werkblokken.map(()=>({wch:26}))];
-
-  // Kleuren toepassen per databcel, gebaseerd op hetzelfde activiteit-type als op het scherm.
-  const KOP_RIJ_INDEX = 2, EERSTE_DATA_RIJ = 3;
-  rijen.forEach((r, ri)=>{
-    cfg.werkblokken.forEach((b, bi)=>{
-      const kolom = 2 + bi;
-      let kleurHex = null;
-      if(b.id==='briefing'){
-        kleurHex = null; // briefing blijft neutraal, net als in de reparatie van eerder vandaag
-      } else {
-        const cel = getCel(dagData, r.rowId, b.id);
-        const t = cfg.activiteitTypes.find(x=>x.id===cel.typeId);
-        if(t && t.kleur && t.kleur!=='transparent') kleurHex = t.kleur.replace('#','').toUpperCase();
-      }
-      if(kleurHex){
-        const adres = XLSX.utils.encode_cell({r:EERSTE_DATA_RIJ+ri, c:kolom});
-        if(ws[adres]) ws[adres].s = { fill: { fgColor: { rgb: kleurHex } } };
-      }
-    });
+  Object.keys(stijlen).forEach(k=>{
+    const [rr,cc]=k.split(',').map(Number);
+    const adres = XLSX.utils.encode_cell({r:rr,c:cc});
+    if(!ws[adres]) ws[adres] = {t:'s', v:''};
+    ws[adres].s = stijlen[k];
   });
-  // Kopregel met de titel vetgedrukt maken.
-  const titelAdres = XLSX.utils.encode_cell({r:0,c:0});
-  if(ws[titelAdres]) ws[titelAdres].s = { font: { bold:true, sz:13 } };
-  cfg.werkblokken.forEach((b,bi)=>{
-    const adres = XLSX.utils.encode_cell({r:KOP_RIJ_INDEX, c:2+bi});
-    if(ws[adres]) ws[adres].s = { font: { bold:true } };
-  });
-  ['A3','B3'].forEach(a=>{ if(ws[a]) ws[a].s = { font: { bold:true } }; });
+  // randen ook op lege cellen binnen samengevoegde bereiken (bijzonderheden/oefeningen)
+  ws['!merges'] = merges;
+  ws['!cols'] = [{wch:24},{wch:22},{wch:11}, ...blokken.map(()=>({wch:20}))];
+  ws['!rows'] = aoa.map((x,i)=> i===kopR ? {hpt:32} : undefined);
+  ws['!pageSetup'] = {orientation:'landscape', paperSize:9, fitToWidth:1, fitToHeight:0};
+  ws['!sheetPr'] = {pageSetUpPr:{fitToPage:true}};
+  ws['!margins'] = {left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.3,footer:0.3};
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Dagstaat');
-  XLSX.writeFile(wb, `dagstaat_${postNaam(postId).toLowerCase().replace(/[^a-z0-9]+/g,'-')}_${datumStr}.xlsx`, {cellStyles:true});
+  XLSX.writeFile(wb, bestandsnaamDagstaat(postId, ploegNaam, datumStr)+'.xlsx', {cellStyles:true});
   return true;
 }
 
@@ -7160,7 +7208,16 @@ function wireEvents(){
     document.getElementById('filterPost').dataset.built='0';
     render();
   });
-  document.getElementById('btnPrint').addEventListener('click', ()=>{ renderPrintView(); window.print(); });
+  document.getElementById('btnPrint').addEventListener('click', ()=>{
+    renderPrintView();
+    const oudeTitel=document.title;
+    try{
+      const pl=(State.config.ploegen.find(p=>p.id===(State.dag||{}).ploegAanDienst)||{}).naam||'';
+      document.title=bestandsnaamDagstaat(State.currentPost, pl, fmtKey(State.currentDate));
+    }catch(e){}
+    window.addEventListener('afterprint', ()=>{ document.title=oudeTitel; }, {once:true});
+    window.print();
+  });
   document.getElementById('btnExport').addEventListener('click', openExportModal);
   document.getElementById('rolSelect').addEventListener('change', e=>{
     if(State.rolWerkelijk!=='beheer') return;
