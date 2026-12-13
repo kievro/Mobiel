@@ -527,6 +527,7 @@
       + (gelezen ? '<span class="badge gelezen">✓ voorgelezen '+tijdLabel(n.voorgelezen_op)+'</span>' : '')+'</div>';
     h += '<div class="tekst" style="margin-top:6px">'+esc(n.tekst)+'</div>';
     h += '<div class="meta">'+(bronTekst(n)?esc(bronTekst(n))+" · ":"")+'sinds '+dagLabel(n.datum)+(n.eind_datum?" · tot "+dagLabel(n.eind_datum):"")+'</div>';
+    h += '<div class="meta">Aangemaakt door '+esc(((state.personen||[]).filter(function(x){return x.id===n.aangemaakt_door_id;})[0]||{}).naam||"onbekend")+(n.aangemaakt_op?' · '+esc(new Date(n.aangemaakt_op).toLocaleString("nl-NL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})):'')+'</div>';
     h += '<div class="meta" style="margin-top:5px;color:'+(inBriefing(n,dienstPloeg())?'#4CAF7D':'var(--amber)')+'">'+esc(briefingReden(n,dienstPloeg()))+'</div>';
     if(magSchrijven() && eigen){
       h += '<div class="acties">'
