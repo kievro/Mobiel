@@ -146,20 +146,23 @@
   // ---------- de tegels: pas hier de bestandsnamen of de rollen aan ----------
   // rollen: leeg = iedereen; anders alleen deze rollen. (De pagina zelf controleert de rol ook nog steeds.)
   var ALLE = null;
-  var PLAN = ["beheer","pco","bevelvoerder","oefenplanner","instructeur","roosterplanning"];
+  var LEIDING = ["beheer","pco","bevelvoerder"];
+  var OEFEN = ["beheer","pco","bevelvoerder","oefenplanner"];
+  var PLAN = ["beheer","pco","bevelvoerder","roosterplanning"];
   var GROEPEN = [
     { titel: "Dagelijks", tegels: [
-      { icoon:"📋", naam:"Dagstaat", sub:"Dagrooster, voertuigindeling, planning, overdracht", href:"./dagstaat-web.html", rollen:ALLE }
+      { icoon:"✅", naam:"Voertuigcontrole", sub:"Dagelijkse controle van de voertuigen", href:"./voertuigcontrole-mobiel.html?hub=1", rollen:ALLE },
+      { icoon:"📋", naam:"Dagstaat", sub:"Dagrooster, voertuigindeling, planning, overdracht", href:"./dagstaat-web.html", rollen:LEIDING }
     ]},
     { titel: "Planning", tegels: [
-      { icoon:"🎯", naam:"Oefeningen", sub:"Jaarplanning, tellingen, Excel in/uit", href:"./oefeningen.html", rollen:["beheer","pco","bevelvoerder","oefenplanner","instructeur"] },
+      { icoon:"🎯", naam:"Oefeningen", sub:"Jaarplanning, tellingen, Excel in/uit", href:"./oefeningen.html", rollen:OEFEN },
       { icoon:"🗓️", naam:"Bezetting", sub:"Wie is er wanneer (rooster en rapport)", href:"./bezetting.html", rollen:PLAN },
-      { icoon:"🎓", naam:"Kwalificaties", sub:"Bevoegdheden en diploma’s", href:"./kwalificaties.html", rollen:["beheer","pco","bevelvoerder","instructeur","roosterplanning"] }
+      { icoon:"🎓", naam:"Kwalificaties", sub:"Bevoegdheden en diploma’s", href:"./kwalificaties.html", rollen:PLAN }
     ]},
     { titel: "Overzichten", tegels: [
       { icoon:"📺", naam:"Dashboard", sub:"Overzicht voor op het scherm", href:"./dashboard-brandweer.html", rollen:ALLE },
       { icoon:"🚒", naam:"PloegCompleet", sub:"Diensten, reacties, personeel", href:"./ploegcompleet.html", rollen:ALLE },
-      { icoon:"🧾", naam:"VB-overzicht", sub:"Overzicht voor vakbekwaamheid", href:"./vb-overzicht.html", rollen:["beheer","pco","bevelvoerder"] }
+      { icoon:"🧾", naam:"VB-overzicht", sub:"Overzicht voor vakbekwaamheid", href:"./vb-overzicht.html", rollen:LEIDING }
     ]},
     { titel: "Beheer", tegels: [
       { icoon:"🔑", naam:"Activatie en rollen", sub:"Accounts activeren en rollen toekennen", href:"./activatie-beheer.html", rollen:["beheer"] },
