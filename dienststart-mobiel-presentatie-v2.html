@@ -435,7 +435,7 @@
   // Maakt van geplakte mail- of WhatsApp-tekst een nette notitie. Geeft ook bron en einddatum terug als die herkend worden.
   function schoonPlak(invoer){
     var res={tekst:"",bron:null,bron_type:null,eind:null,herkend:false,info:[]};
-    var regels=String(invoer||"").replace(/\r/g,"").replace(/[‎‏‪-‮]/g,"").replace(/ /g," ").split("\n").map(function(r){return r.replace(/\s+$/,"");});
+    var regels=String(invoer||"").replace(/\r/g,"").replace(/[\u200e\u200f\u202a-\u202e]/g,"").replace(/\u00a0/g," ").split("\n").map(function(r){return r.replace(/\s+$/,"");});
     while(regels.length && !regels[0].trim()) regels.shift();
     // --- WhatsApp
     var waA=/^\[?(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}),?\s+\d{1,2}[:.]\d{2}(?::\d{2})?\]?\s*(?:-\s*)?([^:]{1,40}):\s*(.*)$/;
