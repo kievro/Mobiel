@@ -83,13 +83,13 @@
 </style>
 <!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
 <script>
-/* Na 14 dagen niet gebruikt wordt opnieuw de pincode gevraagd. Draait vóór de rest van
+/* Na 7 dagen niet gebruikt wordt opnieuw de pincode gevraagd. Draait vóór de rest van
    de pagina en haalt bij verlopen de onthouden persoon én de Supabase-sessie uit de
    opslag van dit toestel. Dit is een zachte, app-kant-beperking (tegen een kwijtgeraakte
    of uitgeleende telefoon), geen vervanging van een sessieduur aan de serverkant. */
 (function(){
   var KEY = "brw-mobiel-laatst-actief", PERSOON = "brw-mobiel-ingelogd-persoon";
-  var MAX = 14 * 24 * 60 * 60 * 1000;
+  var MAX = 7 * 24 * 60 * 60 * 1000;   // aantal dagen zonder gebruik voordat de pincode opnieuw gevraagd wordt
   function verlopen(){
     try{ var l = parseInt(localStorage.getItem(KEY) || "0", 10); return !!l && Date.now() - l > MAX; }
     catch(e){ return false; }
