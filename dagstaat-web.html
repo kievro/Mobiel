@@ -458,6 +458,46 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
   .p-ovd-item.open{border-left-color:#c77700;}
   .p-ovd-meta{font-size:9.5px;color:#555;}
 }
+
+/* planning-layout: meldingenbalk, vaste tabel, blokkenkolom */
+.pl-meld{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;position:relative;}
+.pl-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+.pl-chip:hover{border-color:var(--lime,#d7e100);}
+.pl-chip.open{border-color:var(--lime,#d7e100);background:var(--surface-3);}
+.pl-dot{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none;}
+.pl-dot.leeg{background:transparent;border:1px solid var(--text-faint);}
+.pl-chip .pl-n{font-weight:700;font-size:12px;}
+.pl-pop{flex-basis:100%;position:relative;}
+.pl-pop-in{position:absolute;top:0;left:0;z-index:60;width:min(600px,94vw);max-height:62vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);}
+.pl-pop-in .mededelingen-paneel,.pl-pop-in .field{margin-bottom:0;border:none;padding:0;background:none;}
+.pl-layout{display:grid;grid-template-columns:minmax(0,1fr) 232px;gap:12px;align-items:start;}
+.pl-layout.zij-dicht{grid-template-columns:minmax(0,1fr) 38px;}
+.pl-main .table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;max-height:70vh;}
+.pl-main table.planning-table{border:none;border-radius:0;overflow:visible;}
+.pl-main table.planning-table thead th{position:sticky;top:0;z-index:4;}
+.pl-main table.planning-table thead th.persoon-naam-head{left:0;z-index:6;}
+.pl-main td.persoon-naam{z-index:3;white-space:normal;width:1%;min-width:170px;max-width:240px;padding:7px 9px;}
+.pl-main .pn-naam{font-size:13px;font-weight:600;line-height:1.25;}
+.pl-main .pn-functie{font-size:11.5px;font-weight:400;color:var(--text-dim);line-height:1.3;margin-top:2px;}
+.pl-main table.planning-table tbody tr:hover td.persoon-naam{background:var(--surface-3);}
+.pl-zij{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;}
+.pl-zij-kop{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:700;}
+.pl-zij-toggle{background:none;border:1px solid var(--border);border-radius:6px;color:var(--text);cursor:pointer;width:24px;height:24px;line-height:20px;font-size:13px;}
+.pl-layout.zij-dicht .pl-zij{padding:6px 4px;overflow:hidden;}
+.pl-layout.zij-dicht .pl-zij-inhoud,.pl-layout.zij-dicht .pl-zij-titel{display:none;}
+.pl-tegels{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+.pl-tegel{border-radius:6px;padding:8px 10px;font-size:12.5px;font-weight:600;cursor:grab;user-select:none;border-left:4px solid rgba(0,0,0,.25);}
+.pl-tegel:hover{filter:brightness(1.1);}
+.pl-zij .pl-bar{border:none;padding:0;margin:0 0 8px;background:none;}
+.pl-zij .pl-chips{flex-direction:column;}
+.pl-zij .pl-oef{max-width:none;}
+.pl-zij .pl-hint{display:none;}
+.pl-zij .pl-bar-kop{flex-direction:column;align-items:stretch;}
+.pl-zij .pl-bar-kop > span{margin-left:0 !important;flex-wrap:wrap;}
+.pl-zij .pl-sectie{margin-top:10px;padding-top:8px;border-top:1px solid var(--border-soft);}
+.pbl-rij{display:flex;align-items:center;gap:8px;margin:5px 0;}
+.pbl-tegel{flex:1;border-radius:6px;padding:7px 10px;font-size:13px;font-weight:600;}
+@media (max-width:1100px){.pl-layout,.pl-layout.zij-dicht{grid-template-columns:minmax(0,1fr);}.pl-zij{position:static;max-height:none;}}
 </style>
 </head>
 <body>
@@ -624,6 +664,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
       <button data-stab="voertuigcontrole">Voertuigcontrole</button>
       <button data-stab="voertuigfuncties">Voertuigfuncties per post</button>
       <button data-stab="types">Activiteit-typen</button>
+      <button data-stab="planningblokken">Planning-blokken per post</button>
       <button data-stab="koppeling">Koppeling C-Quential</button>
       <button data-stab="wegafsluitingen">Wegafsluitingen</button>
       <button data-stab="maandcontroles">Maandcontroles voertuigen</button>
@@ -1007,6 +1048,7 @@ async function loadAll(overslaanDag){
     id: r.id, naam: r.naam, kleur: r.kleur
   }));
   if(activiteitResultaat && activiteitResultaat.error){ if(!State.laadFouten) State.laadFouten=[]; State.laadFouten.push('activiteit_types'); }
+  else plZorgVoorStandaardTypen();
   State.config.werkblokken = ((werkblokResultaat && !werkblokResultaat.error) ? (werkblokResultaat.data||[]) : []).map(r=>({
     id: r.id, naam: r.naam, start: r.start, eind: r.eind
   }));
@@ -3490,6 +3532,87 @@ function kazerneAgendaHtml(postId, datum){
       ${opengeklapt ? `<div class="agenda-lijst">${rijen}</div>` : ''}
     </div>`;
 }
+
+/* ================= Planning-layout: blokkenkolom, meldingenbalk ================= */
+const PL_STD_TYPEN = [
+  {id:'t-corvee',          naam:'Corvee',              kleur:'#b5835a'},
+  {id:'t-eigenwerk',       naam:'Eigenwerk',           kleur:'#7fb7a4'},
+  {id:'t-straatpijpen',    naam:'Straatpijpen',        kleur:'#d86fa1'},
+  {id:'t-ademlucht',       naam:'Ademluchtwerkplaats', kleur:'#6c7ae0'}
+];
+// Standaard: Corvee, Boodschappen, Sporten, Eigenwerk, Straatpijpen, Schoonschip (+ Ademluchtwerkplaats voor Arnhem).
+const PL_STD_VOLGORDE = ['t-corvee','mw3hvrnk2spz6h','mw0z8bjs4y3e5x','t-eigenwerk','t-straatpijpen','mw3voa26hqzeqi'];
+function plZorgVoorStandaardTypen(){
+  const cfg=State.config; if(!cfg || !Array.isArray(cfg.activiteitTypes)) return;
+  PL_STD_TYPEN.forEach(t=>{ if(!cfg.activiteitTypes.some(x=>x.id===t.id)) cfg.activiteitTypes.push({id:t.id,naam:t.naam,kleur:t.kleur,_nieuw:true}); });
+}
+function plStandaardBlokken(postId){
+  const lijst = PL_STD_VOLGORDE.slice();
+  if(postId==='post1' || postId==='post2') lijst.push('t-ademlucht');
+  return lijst;
+}
+function plBlokTypen(postId){
+  const cfg=State.config;
+  const eigen = cfg.planningBlokken && Array.isArray(cfg.planningBlokken[postId]) ? cfg.planningBlokken[postId] : plStandaardBlokken(postId);
+  return eigen.map(id=>cfg.activiteitTypes.find(t=>t.id===id)).filter(Boolean);
+}
+function plBlokkenZijHtml(postId, dagData){
+  const typen = plBlokTypen(postId);
+  const tegels = typen.map(t=>`<div class="pl-tegel" draggable="true" data-pl-blok="${esc(t.id)}" style="background:${esc(t.kleur)};color:${esc(t.tekstKleur||contrastTextColor(t.kleur))};border-left-color:${esc(t.kleur)}" title="Sleep naar een vak, een kolomkop (iedereen in dat blok) of een naam (hele dag). Of selecteer vakken en klik.">${esc(t.naam)}</div>`).join('');
+  return `<div class="pl-tegels">${tegels || '<div class="pl-hint" style="display:block">Geen blokken ingesteld voor deze post (Instellingen, Planning-blokken per post).</div>'}</div>`;
+}
+function plAgendaItems(postId, datum){
+  const dagStart = new Date(datum); dagStart.setHours(0,0,0,0);
+  const dagEind = new Date(dagStart.getTime() + 86400000);
+  return (State.kazerneAgenda||[]).filter(a=>a.post_id===postId).filter(a=>{
+    const st = new Date(a.start_tijd); const e = a.eind_tijd ? new Date(a.eind_tijd) : st;
+    return st < dagEind && e >= dagStart;
+  }).sort((a,b)=> new Date(a.start_tijd) - new Date(b.start_tijd));
+}
+function plAgendaHtml(postId, datum){
+  const items = plAgendaItems(postId, datum);
+  if(!items.length) return '<div class="empty-hint">Niets in de kazerne-agenda voor deze dag.</div>';
+  const t = d=>d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+  return '<div class="agenda-lijst">'+items.map(a=>{
+    const st=new Date(a.start_tijd), e=a.eind_tijd?new Date(a.eind_tijd):null;
+    const meer = e && fmtKey(e)!==fmtKey(st);
+    const label = meer ? st.toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' '+t(st)+' – '+e.toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' '+t(e) : t(st)+(e?'–'+t(e):'');
+    return `<div class="agenda-rij"><span class="agenda-titel">${esc(a.titel)}</span><span class="agenda-tijd">${esc(label)}</span></div>`;
+  }).join('')+'</div>';
+}
+function plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, extraRowHtml, aantalAfw, aantalElders){
+  const datumStr = fmtKey(State.currentDate);
+  const nMed = actieveMededelingen(postId, datumStr).length;
+  const nAgenda = plAgendaItems(postId, State.currentDate).length;
+  const heeftBijz = !!(dagData.bijzonderheden && dagData.bijzonderheden.trim());
+  const open = State.plPop || null;
+  const chip = (key, label, n, dot)=>`<button type="button" class="pl-chip ${open===key?'open':''}" data-pl-pop="${key}"><span class="pl-dot ${dot?'':'leeg'}"></span>${label}${n?` <span class="pl-n">${n}</span>`:''}</button>`;
+  let chips = chip('med','Mededelingen',nMed,nMed>0) + chip('agenda','Agenda',nAgenda,nAgenda>0) + chip('bijz','Bijzonderheden',0,heeftBijz);
+  if(aantalAfw) chips += chip('afw','Afwezig',aantalAfw,true);
+  if(aantalElders) chips += chip('elders','Elders ingezet',aantalElders,true);
+  if(extraRowHtml) chips += `<button type="button" class="pl-chip ${open==='extra'?'open':''}" data-pl-pop="extra">＋ Extra persoon</button>`;
+  let inhoud = '';
+  if(open==='med') inhoud = mededelingenPaneelHTML(postId, datumStr) || '<div class="empty-hint">Geen mededelingen voor deze dag.</div>';
+  else if(open==='agenda') inhoud = plAgendaHtml(postId, State.currentDate);
+  else if(open==='bijz') inhoud = bijzHtml;
+  else if(open==='afw') inhoud = afwezigenHtml;
+  else if(open==='elders') inhoud = eldersHtml;
+  else if(open==='extra') inhoud = extraRowHtml;
+  const pop = inhoud ? `<div class="pl-pop"><div class="pl-pop-in" id="plPopIn"><div style="display:flex;justify-content:flex-end;margin:-4px -6px 4px 0;"><button type="button" class="pl-zij-toggle" data-pl-pop="${open}" title="Sluiten">✕</button></div>${inhoud}</div></div>` : '';
+  return `<div class="pl-meld">${chips}${pop}</div>`;
+}
+function plPasHoogte(){
+  const w = document.querySelector('#planningGrid .pl-main .table-wrap'); if(!w) return;
+  const top = Math.max(w.getBoundingClientRect().top, 0);
+  w.style.maxHeight = Math.max(320, window.innerHeight - top - 14) + 'px';
+}
+async function plPlaatsBlok(type, doelen){
+  if(!type || !doelen.length) return;
+  if(type._nieuw){ try{ await saveConfig(); delete type._nieuw; }catch(e){ return; } }
+  const ups = doelen.map(d=>({p:d.p, b:d.b, cel:{tekst:'', typeId:type.id}}));
+  const res = await plZet(ups, 'Blok '+type.naam+' geplaatst');
+  if(res && res.overgeslagen) plMelding(res.overgeslagen+' vak(ken) overgeslagen (vrije dienst of elders ingezet).');
+}
 function buildPlanningPanelHTML(postId, dagData){
   const cfg = State.config;
   const ploegenPost = ploegenVanPost(postId);
@@ -3580,10 +3703,10 @@ function buildPlanningPanelHTML(postId, dagData){
           : esc(r.naam);
         const functieRegels = functieKolomRegels(dagData, postId, r.rowId);
         const functieCel = functieRegels.length ? functieRegels.map(f=>esc(f)).join(' · ') : '<span class="empty-hint">—</span>';
-        return `<tr data-person="${r.rowId}"><td class="persoon-naam">${naamLabel}</td><td class="functie-cel">${functieCel}</td>${cells}</tr>`;
+        return `<tr data-person="${r.rowId}"><td class="persoon-naam"><div class="pn-naam">${naamLabel}</div><div class="pn-functie">${functieCel}</div></td>${cells}</tr>`;
       }).join('');
       tableHtml = avondSchakelHtml + `<div class="table-wrap"><table class="planning-table">
-        <thead><tr><th class="persoon-naam-head">Naam</th><th class="functie-kop">Functie</th>${headCols}</tr></thead>
+        <thead><tr><th class="persoon-naam-head">Naam / functie</th>${headCols}</tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
     }
@@ -3610,7 +3733,18 @@ function buildPlanningPanelHTML(postId, dagData){
         return `<span class="tagpill">${esc(p.naam)} → ${esc(waar)}${volledigElders(e)?' (hele dag)':' ('+esc(blokNamen.join(', '))+')'}</span>`;
       }).join('')}
     </div>` : '';
-  return `${onzekerHtml}${kazerneAgendaHtml(postId, State.currentDate)}${maandcontroleHtml}${bijzHtml}${afwezigenHtml}${eldersHtml}${extraRowHtml}${plBalkHtml(postId, dagData)}${tableHtml}${oefBlok}`;
+  const zijDicht = !!State.plZijDicht;
+  const zij = (postId===State.currentPost && dagData.ploegAanDienst) ? `<aside class="pl-zij">
+      <div class="pl-zij-kop"><span class="pl-zij-titel">Blokken</span><button type="button" class="pl-zij-toggle" data-pl-zij="toggle" title="${zijDicht?'Kolom openklappen':'Kolom inklappen'}">${zijDicht?'‹':'›'}</button></div>
+      <div class="pl-zij-inhoud">
+        ${plBlokkenZijHtml(postId, dagData)}
+        <div class="pl-sectie">${plBalkHtml(postId, dagData)}</div>
+      </div>
+    </aside>` : '';
+  const aantalAfw = (dagData.afwezigen||[]).length;
+  const aantalElders = eldersLeden.length;
+  const balk = plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, dagData.ploegAanDienst ? extraRowHtml : '', aantalAfw, aantalElders);
+  return `${onzekerHtml}${maandcontroleHtml}${balk}<div class="pl-layout ${zijDicht?'zij-dicht':''}"><div class="pl-main">${tableHtml}</div>${zij}</div>${oefBlok}`;
 }
 function renderOefeningDetails(postId, datumStr){
   const cfg = State.config;
@@ -4247,7 +4381,7 @@ function openMededelingModal(bestaandId){
 }
 
 function renderPlanning(){
-  document.getElementById('planningGrid').innerHTML = mededelingenPaneelHTML(State.currentPost, fmtKey(State.currentDate)) + buildPlanningPanelHTML(State.currentPost, State.dag);
+  document.getElementById('planningGrid').innerHTML = buildPlanningPanelHTML(State.currentPost, State.dag);
   wireMededelingenPaneel();
   plNaRender();
 }
@@ -6807,6 +6941,58 @@ function renderSettings(){
       await saveConfig(); renderSettings();
     });
   }
+  else if(State.settingsTab==='planningblokken'){
+    if(!State.pbPost || !cfg.posten.some(p=>p.id===State.pbPost)) State.pbPost = State.currentPost;
+    const huidig = plBlokTypen(State.pbPost);
+    const huidigIds = huidig.map(t=>t.id);
+    const beschikbaar = cfg.activiteitTypes.filter(t=>!huidigIds.includes(t.id));
+    panel.innerHTML = `
+      <div class="field"><label>Post</label>
+        <select id="pbPostSelect">${cfg.posten.map(p=>`<option value="${p.id}" ${p.id===State.pbPost?'selected':''}>${esc(p.naam)}</option>`).join('')}</select>
+      </div>
+      <p class="hint" style="margin-bottom:12px;">Dit zijn de blokken in de kolom rechts van de planning. Je sleept ze naar een vak, een kolomkop (iedereen in dat blok) of een naam (de hele dag). De kleur komt van het activiteit-type; die pas je aan bij <em>Activiteit-typen</em>.</p>
+      ${huidig.map((t,i)=>`<div class="pbl-rij">
+          <div class="pbl-tegel" style="background:${esc(t.kleur)};color:${esc(t.tekstKleur||contrastTextColor(t.kleur))}">${esc(t.naam)}</div>
+          <button type="button" class="btn small ghost" data-pbomhoog="${i}" ${i===0?'disabled':''} title="Omhoog">↑</button>
+          <button type="button" class="btn small ghost" data-pbomlaag="${i}" ${i===huidig.length-1?'disabled':''} title="Omlaag">↓</button>
+          <button type="button" class="del" data-pbweg="${i}" title="Uit de lijst van deze post halen">✕</button>
+        </div>`).join('') || '<div class="empty-hint">Nog geen blokken voor deze post.</div>'}
+      <div class="inline-add" style="margin-top:12px;">
+        <select id="pbBestaand"><option value="">Bestaand type toevoegen…</option>${beschikbaar.map(t=>`<option value="${t.id}">${esc(t.naam)}</option>`).join('')}</select>
+        <button class="btn small" id="pbVoegToe">Toevoegen</button>
+      </div>
+      <div class="inline-add" style="margin-top:8px;">
+        <input type="text" id="pbNieuwNaam" placeholder="Nieuw blok, bijv. Schoonmaak werkplaats">
+        <input type="color" id="pbNieuwKleur" value="#6c7ae0" title="Kleur">
+        <button class="btn small" id="pbMaakNieuw">Nieuw type maken en toevoegen</button>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn small ghost" id="pbKopieer">Deze lijst ook voor alle andere posten gebruiken</button>
+        <button class="btn small ghost" id="pbStandaard">Standaardlijst terugzetten</button>
+      </div>`;
+    const bewaarLijst = async (ids)=>{ if(!cfg.planningBlokken) cfg.planningBlokken={}; cfg.planningBlokken[State.pbPost]=ids; await saveConfig(); renderSettings(); render(); };
+    document.getElementById('pbPostSelect').addEventListener('change', e=>{ State.pbPost=e.target.value; renderSettings(); });
+    panel.querySelectorAll('[data-pbomhoog]').forEach(b=>b.addEventListener('click', ()=>{ const i=+b.dataset.pbomhoog; const l=huidigIds.slice(); [l[i-1],l[i]]=[l[i],l[i-1]]; bewaarLijst(l); }));
+    panel.querySelectorAll('[data-pbomlaag]').forEach(b=>b.addEventListener('click', ()=>{ const i=+b.dataset.pbomlaag; const l=huidigIds.slice(); [l[i+1],l[i]]=[l[i],l[i+1]]; bewaarLijst(l); }));
+    panel.querySelectorAll('[data-pbweg]').forEach(b=>b.addEventListener('click', ()=>{ const l=huidigIds.slice(); l.splice(+b.dataset.pbweg,1); bewaarLijst(l); }));
+    document.getElementById('pbVoegToe').addEventListener('click', ()=>{ const v=document.getElementById('pbBestaand').value; if(!v) return; bewaarLijst(huidigIds.concat([v])); });
+    document.getElementById('pbMaakNieuw').addEventListener('click', async ()=>{
+      const naam=document.getElementById('pbNieuwNaam').value.trim(); if(!naam) return;
+      const nieuw={id:uid(), naam, kleur:document.getElementById('pbNieuwKleur').value};
+      cfg.activiteitTypes.push(nieuw);
+      await bewaarLijst(huidigIds.concat([nieuw.id]));
+    });
+    document.getElementById('pbKopieer').addEventListener('click', async ()=>{
+      if(!confirm('De lijst van deze post ook voor alle andere posten gebruiken? Hun eigen lijst wordt vervangen.')) return;
+      if(!cfg.planningBlokken) cfg.planningBlokken={};
+      cfg.posten.forEach(p=>{ cfg.planningBlokken[p.id]=huidigIds.slice(); });
+      await saveConfig(); renderSettings(); render();
+    });
+    document.getElementById('pbStandaard').addEventListener('click', async ()=>{
+      if(cfg.planningBlokken) delete cfg.planningBlokken[State.pbPost];
+      await saveConfig(); renderSettings(); render();
+    });
+  }
   else if(State.settingsTab==='koppeling'){
     const k = cfg.koppeling;
     panel.innerHTML = `
@@ -7654,6 +7840,7 @@ function wireEvents(){
       const dagData = dagContextForPost(postId);
       if(!dagData) return;
       dagData.bijzonderheden = t.value.trim();
+      const bdot=document.querySelector('[data-pl-pop="bijz"] .pl-dot'); if(bdot) bdot.classList.toggle('leeg', !dagData.bijzonderheden);
       await saveDagVoorPost(postId, dagData);
       await addLog('Bijzonderheden van de dag bijgewerkt.', postId);
       return;
@@ -7853,11 +8040,11 @@ function plRaster(){
 }
 function plTd(raster, p, b){
   const tr = raster.tbl.querySelector(`tbody tr[data-person="${CSS.escape(p)}"]`); if(!tr) return null;
-  return tr.children[2 + raster.alleBlokken.indexOf(b)] || null;
+  return tr.children[1 + raster.alleBlokken.indexOf(b)] || null;
 }
 function plPosVanTd(raster, td){
   if(!td || !td.parentElement || !td.parentElement.dataset.person) return null;
-  const b = raster.alleBlokken[td.cellIndex-2]; if(!b || b==='briefing') return null;
+  const b = raster.alleBlokken[td.cellIndex-1]; if(!b || b==='briefing') return null;
   return {p:td.parentElement.dataset.person, b};
 }
 function plRect(){
@@ -7873,7 +8060,7 @@ function plPasSelectie(){
   const rc = plRect(); if(!rc) return;
   rc.cellen.forEach(c=>{ const td=plTd(rc.r,c.p,c.b); const w=td&&td.querySelector('.cell-wrap'); if(w) w.classList.add('pl-sel'); });
 }
-function plNaRender(){ PL.fill=null; plPasSelectie(); }
+function plNaRender(){ PL.fill=null; plPasSelectie(); plPasHoogte(); }
 function plCelKopie(dag, p, b){ const c=getCel(dag,p,b); const o={tekst:c.tekst||'', typeId:c.typeId||''}; if(c.oefeningId) o.oefeningId=c.oefeningId; if(c.mcKey) o.mcKey=c.mcKey; return o; }
 function plCelTekst(c){ if(c.tekst) return c.tekst; const t=State.config.activiteitTypes.find(x=>x.id===c.typeId); return t?t.naam:''; }
 
@@ -8089,6 +8276,8 @@ function plExterneMatrix(txt){
   // slepen: oefeningen uit de balk en cellen via het ⠿-greepje
   d.addEventListener('dragstart', e=>{
     const t=e.target; if(!t.closest) return;
+    const blokEl=t.closest('[data-pl-blok]');
+    if(blokEl){ PL.drag={type:'blok', typeId:blokEl.dataset.plBlok}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain','blok'); return; }
     const oef=t.closest('[data-pl-oef]');
     if(oef){ PL.drag={type:'oef', id:oef.dataset.plOef}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain', 'oefening'); return; }
     const mcEl=t.closest('[data-pl-mc]');
@@ -8106,8 +8295,8 @@ function plExterneMatrix(txt){
   function dropDoel(e){
     const r=plRaster(); if(!r||!PL.drag) return null;
     const el=e.target.closest && e.target.closest('#planningGrid th[data-blok], #planningGrid tbody td'); if(!el) return null;
-    if(el.tagName==='TH') return (PL.drag.type==='oef' && el.dataset.blok!=='briefing') ? {soort:'kolom', b:el.dataset.blok, el} : null;
-    if(el.cellIndex<2){ const tr=el.parentElement; return ((PL.drag.type==='oef'||PL.drag.type==='mc') && tr.dataset.person) ? {soort:'persoon', p:tr.dataset.person, el} : null; }
+    if(el.tagName==='TH') return ((PL.drag.type==='oef'||PL.drag.type==='blok') && el.dataset.blok!=='briefing') ? {soort:'kolom', b:el.dataset.blok, el} : null;
+    if(el.cellIndex<1){ const tr=el.parentElement; return ((PL.drag.type==='oef'||PL.drag.type==='mc'||PL.drag.type==='blok') && tr.dataset.person) ? {soort:'persoon', p:tr.dataset.person, el} : null; }
     const pos=plPosVanTd(r, el); return pos ? {soort:'cel', p:pos.p, b:pos.b, el} : null;
   }
   d.addEventListener('dragover', e=>{
@@ -8126,6 +8315,15 @@ function plExterneMatrix(txt){
     if(!doel) return;
     e.preventDefault();
     const r=plRaster(); if(!r) return;
+    if(drag.type==='blok'){
+      const bt=State.config.activiteitTypes.find(x=>x.id===drag.typeId); if(!bt) return;
+      let doelen;
+      if(doel.soort==='cel') doelen=[{p:doel.p,b:doel.b}];
+      else if(doel.soort==='kolom') doelen=r.personen.map(p=>({p,b:doel.b}));
+      else doelen=r.blokken.map(b=>({p:doel.p,b}));
+      plPlaatsBlok(bt, doelen);
+      return;
+    }
     if(drag.type==='mc'){
       if(doel.soort==='cel') plPlaatsMc(drag.key, [{p:doel.p,b:doel.b}], {overschrijf:true});
       else if(doel.soort==='persoon' && r.blokken.length) plPlaatsMc(drag.key, [{p:doel.p,b:r.blokken[0]}], {});
@@ -8147,6 +8345,29 @@ function plExterneMatrix(txt){
     drag.matrix.forEach((rij,i)=>rij.forEach((cel,j)=>{ const p=r.personen[p0+i], b=r.blokken[b0+j]; if(p&&b) ups.push({p,b,cel:Object.assign({},cel)}); }));
     plZet(ups, kopie?'Cellen gekopieerd':'Cellen verplaatst').then(res=>{ if(res&&res.overgeslagen) plMelding(res.overgeslagen+' cel(len) overgeslagen (vrije dienst of elders ingezet).'); });
   });
+})();
+
+
+/* planning-layout: bediening */
+(function(){
+  try{ State.plZijDicht = localStorage.getItem('dagstaat-pl-zij-dicht')==='1'; }catch(e){}
+  document.addEventListener('click', e=>{
+    const t=e.target; if(!t.closest) return;
+    const chip=t.closest('[data-pl-pop]');
+    if(chip){ const k=chip.dataset.plPop; State.plPop = (State.plPop===k) ? null : k; renderPlanning(); return; }
+    if(State.plPop && !t.closest('#plPopIn') && !t.closest('.modal-overlay') && !t.closest('.pl-meld')){ State.plPop=null; renderPlanning(); return; }
+    const zt=t.closest('[data-pl-zij]');
+    if(zt){ State.plZijDicht=!State.plZijDicht; try{ localStorage.setItem('dagstaat-pl-zij-dicht', State.plZijDicht?'1':''); }catch(er){} renderPlanning(); return; }
+    const tg=t.closest('.pl-tegel');
+    if(tg){
+      const bt=State.config.activiteitTypes.find(x=>x.id===tg.dataset.plBlok);
+      const rc=plRect();
+      if(rc && rc.cellen && rc.cellen.length) plPlaatsBlok(bt, rc.cellen.map(c=>({p:c.p,b:c.b})));
+      else plMelding('Selecteer eerst een of meer vakken in het rooster, of sleep het blok naar een vak, een kolomkop of een naam.');
+    }
+  });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && State.plPop && !document.querySelector('.modal-overlay:not(.hidden)')){ State.plPop=null; renderPlanning(); } });
+  window.addEventListener('resize', ()=>plPasHoogte());
 })();
 
 /* ---------- init & inloggen ---------- */
