@@ -6306,6 +6306,16 @@ function openCqImport(){
   document.getElementById('modalOverlay').classList.remove('hidden');
   const sluit=box.querySelector('#cqSluit'), invoer=box.querySelector('#cqInvoer'), lees=box.querySelector('#cqLees'), wis=box.querySelector('#cqWisLeeg'), uit=box.querySelector('#cqResultaat');
   let bron=null,basis=null,versie=null, bestaat=false,map=null,voorstel=null,koppelingen=Object.create(null),bezig=false;
+  // Meerdere dagen in één export (formaat cquential-voertuigen-v1): dag voor dag, elke dag met eigen voorvertoning en bevestiging.
+  let stapel=null,stapelIdx=0;
+  const skip=document.createElement('button');skip.type='button';skip.className=lees.className;skip.style.display='none';skip.textContent='Deze dag overslaan';lees.after(skip);
+  function stapelTekst(){return stapel?' · dag '+(stapelIdx+1)+' van '+stapel.length:'';}
+  function volgendeDag(){
+    if(!stapel||stapelIdx>=stapel.length-1){stapel=null;skip.style.display='none';closeModal();render();return;}
+    stapelIdx++;voorstel=null;bron=null;uit.innerHTML='';invoer.value=JSON.stringify(stapel[stapelIdx]);
+    setTimeout(()=>{if(!bezig)lees.click();},0);
+  }
+  skip.onclick=()=>{if(!bezig)volgendeDag();};
   const context=()=>cqMagImporteren()&&State.currentPost===post&&fmtKey(State.currentDate)===datum&&box.contains(uit)&&!document.getElementById('modalOverlay').classList.contains('hidden');
   function toonFout(e){uit.innerHTML='<div class="load-warning" style="margin-top:12px">'+esc(e.message||e)+'</div>';}
   function teken(){
@@ -6339,17 +6349,25 @@ function openCqImport(){
       // De database heeft de exacte doelsleutel bevestigd. Schakel nu de volledige context om.
       const herladen=await cqHerlaadNaImport(post,datum,nieuwVoorstel.dag,res.data[0].updated_at||stamp);
       await addLog('C-quential voertuigindeling geïmporteerd ('+nieuwVoorstel.wijzigingen+' gewijzigde posities).',post);
+      if(stapel&&stapelIdx<stapel.length-1){render();setTimeout(volgendeDag,0);return;}
+      stapel=null;skip.style.display='none';
       closeModal();render();
       alert(herladen ? 'Import opgeslagen en opnieuw geladen: '+postNaam(post)+' · '+datum+'.' : 'Import is opgeslagen voor '+postNaam(post)+' · '+datum+', maar opnieuw ophalen is niet gelukt. Controleer de verbinding en klik op Opnieuw laden voordat je verder werkt.');
     }catch(e){if(!opgeslagen){markSaveStatus(false);voorstel=null;toonFout(e);}else alert('Import is opgeslagen; terugkoppeling of logboek kon niet volledig worden bijgewerkt.');}
     finally{State.opslaanBezig--;bezig=false;lees.disabled=false;sluit.disabled=false;wis.disabled=false;invoer.disabled=false;}
   }
   sluit.onclick=()=>{if(!bezig)closeModal();};
-  invoer.oninput=()=>{bron=null;voorstel=null;uit.innerHTML='';};
+  invoer.oninput=()=>{bron=null;voorstel=null;uit.innerHTML='';stapel=null;skip.style.display='none';};
   wis.onchange=()=>{if(!bezig)teken();};
   lees.onclick=async()=>{
     if(bezig||!context())return;bezig=true;lees.disabled=true;invoer.disabled=true;wis.disabled=true;sluit.disabled=true;bron=null;voorstel=null;uit.textContent='Actuele dag ophalen…';
     try{
+      let kandidaat=null;try{kandidaat=JSON.parse(invoer.value);}catch(e){}
+      if(kandidaat&&kandidaat.formaat==='cquential-voertuigen-v1'){
+        if(!Array.isArray(kandidaat.dagen)||!kandidaat.dagen.length||kandidaat.dagen.length>14)throw Error('Ongeldige export met meerdere dagen (1 t/m 14 dagen verwacht).');
+        if(kandidaat.dagen.some(x=>!x||x.rooster_id!==kandidaat.rooster_id))throw Error('De dagen in deze export horen niet allemaal bij dezelfde post.');
+        stapel=kandidaat.dagen;stapelIdx=0;skip.style.display='';invoer.value=JSON.stringify(stapel[0]);
+      }
       const d=cqParse(invoer.value), doelPost=cqDoelPost(cqRooster(d.rooster_id)), doelDatum=d.datum, doelKey='dag:'+doelPost+':'+doelDatum;
       if(State.opslaanBezig>0)throw Error('Er wordt nog opgeslagen. Controleer de import opnieuw.');
       const f=cqFunctieMap(doelPost,d), r=await sGetDagMetRetry(doelKey);
@@ -6371,7 +6389,7 @@ function openCqImport(){
       State.dagUpdatedAt[post+':'+datum]=r.updatedAt;State.dagLoadOnzeker=false;State.laatsteOphaling=new Date();
       document.getElementById('filterPost').dataset.built='0';
       abonneerOpDagRealtime(post,datum);render();
-      box.querySelector('#cqDoel').textContent=postNaam(post)+' · '+datum+' (automatisch gekozen)';
+      box.querySelector('#cqDoel').textContent=postNaam(post)+' · '+datum+' (automatisch gekozen)'+stapelTekst();
       bestaat=r.data!==null;versie=r.updatedAt;basis=verseBasis;
       bron=d;map=f;koppelingen=Object.create(null);teken();
     }catch(e){toonFout(e);}finally{bezig=false;lees.disabled=false;invoer.disabled=false;wis.disabled=false;sluit.disabled=false;}
@@ -6384,8 +6402,8 @@ function openCqImport(){
   });
   if(navigator.clipboard && typeof navigator.clipboard.readText==='function'){
     navigator.clipboard.readText().then(tekst=>{
-      if(!context()||bezig||invoer.value||!tekst||tekst.length>250000)return;
-      try{const kandidaat=JSON.parse(tekst);if(!kandidaat||!Array.isArray(kandidaat.posities)||!('rooster_id' in kandidaat)||!('datum' in kandidaat))return;}catch(e){return;}
+      if(!context()||bezig||invoer.value||!tekst||tekst.length>600000)return;
+      try{const kandidaat=JSON.parse(tekst);const bundel=kandidaat&&kandidaat.formaat==='cquential-voertuigen-v1'&&Array.isArray(kandidaat.dagen);if(!kandidaat||(!bundel&&(!Array.isArray(kandidaat.posities)||!('rooster_id' in kandidaat)||!('datum' in kandidaat))))return;}catch(e){return;}
       invoer.value=tekst;lees.click();
     }).catch(()=>{});
   }
