@@ -67,6 +67,44 @@
 .year-kpi[data-year-card]{cursor:pointer;transition:border-color .15s,transform .15s}.year-kpi[data-year-card]:hover,.year-kpi[data-year-card]:focus-visible{border-color:var(--blue);transform:translateY(-2px);outline:none}.year-kpi .inspect{font-size:10px;color:#9bdcf4;margin-top:8px;font-weight:700}
 .yearback{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:45;display:flex;align-items:center;justify-content:center;padding:14px}.yearmodal{background:#151e27;border:1px solid #425364;border-radius:15px;width:min(1380px,98vw);max-height:95vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 75px #0009}.yearmodalhead{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:17px 20px;border-bottom:1px solid var(--border)}.yearmodalhead h2{margin:0;font:700 25px var(--font-display);text-transform:uppercase}.yearmodalbody{overflow:auto;padding:16px 20px 22px}.yearsummary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:13px}.yearstat{background:#22303c;border:1px solid #405264;border-radius:10px;padding:11px 15px;min-width:155px}.yearstat b{display:block;font-size:22px}.yearstat span{color:var(--muted);font-size:11px}.yearcontrols{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:13px}.yearcontrols label{font-size:11px;color:var(--muted);display:grid;gap:5px}.yearcontrols input,.yearcontrols select{background:#263442;border:1px solid #4b6072;color:white;border-radius:7px;padding:9px 10px;min-width:170px}.yearcontrols input{min-width:250px}.yearcontrols .btn{padding:9px 12px}.year-table-wrap{overflow:auto;max-height:55vh;border:1px solid #40505d;border-radius:9px}.year-table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px;white-space:nowrap}.year-table th{position:sticky;top:0;background:#2a3846;color:#e0eaf2;text-align:left;font-size:11px;z-index:1}.year-table th,.year-table td{padding:10px 12px;border-bottom:1px solid #354554}.year-table tbody tr:nth-child(even){background:#1d2934}.year-table tbody tr:hover{background:#2a3c4a}.year-table .num{text-align:right;font-variant-numeric:tabular-nums}.year-table .note{white-space:normal;min-width:190px;max-width:380px}.yearfoot{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}.year-empty{padding:35px;text-align:center;color:var(--muted)}@media(max-width:620px){.yearmodalbody{padding:12px}.yearmodalhead{padding:12px}.yearcontrols input{min-width:180px;width:100%}}
 </style>
+<!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
+<script>
+/* Na 7 dagen niet gebruikt wordt opnieuw de pincode gevraagd. Draait vóór de rest van
+   de pagina en haalt bij verlopen de onthouden persoon én de Supabase-sessie uit de
+   opslag van dit toestel. Dit is een zachte, app-kant-beperking (tegen een kwijtgeraakte
+   of uitgeleende telefoon), geen vervanging van een sessieduur aan de serverkant. */
+(function(){
+  var KEY = "brw-mobiel-laatst-actief", PERSOON = "brw-mobiel-ingelogd-persoon";
+  var MAX = 7 * 24 * 60 * 60 * 1000;   // aantal dagen zonder gebruik voordat de pincode opnieuw gevraagd wordt
+  function verlopen(){
+    try{ var l = parseInt(localStorage.getItem(KEY) || "0", 10); return !!l && Date.now() - l > MAX; }
+    catch(e){ return false; }
+  }
+  function wis(){
+    try{
+      localStorage.removeItem(PERSOON);
+      for(var i = localStorage.length - 1; i >= 0; i--){
+        var k = localStorage.key(i);
+        if(k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") > 0) localStorage.removeItem(k);
+      }
+    }catch(e){}
+  }
+  function nu(){ try{ localStorage.setItem(KEY, String(Date.now())); }catch(e){} }
+
+  if(verlopen()) wis();
+  nu();
+
+  var laatsteSchrijf = Date.now();
+  function actief(){ var t = Date.now(); if(t - laatsteSchrijf > 60000){ laatsteSchrijf = t; nu(); } }
+  ["click","touchstart","keydown"].forEach(function(ev){ document.addEventListener(ev, actief, true); });
+  // Een app die op de achtergrond is blijven staan: bij terugkomen opnieuw controleren.
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) return;
+    if(verlopen()){ wis(); nu(); location.reload(); } else { actief(); }
+  });
+})();
+</script>
+<!-- SESSIE-BEWAKING einde -->
 </head>
 <body>
 <div class="app">
