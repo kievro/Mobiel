@@ -286,7 +286,37 @@
   var toastT;
   function toast(t){ var e=document.getElementById("toast"); e.textContent=t; e.classList.remove("hidden"); clearTimeout(toastT); toastT=setTimeout(function(){e.classList.add("hidden");},4500); }
 
+  // Fase 2 (17 dec 2026): de dagplanning wordt gelezen uit de nieuwe tabellen (functies dag_lezen / dagen_lezen).
+  // Bij een fout, of als de dag daar niet staat, wordt precies zoals voorheen uit kv_store gelezen.
+  // Terugzetten naar alleen kv_store: zet DAG_UIT_TABELLEN op false.
+  var DAG_UIT_TABELLEN = true;
+  async function dagViaTabellen(baseUrl, headers, path){
+    if(!DAG_UIT_TABELLEN) return null;
+    try{
+      var p = decodeURIComponent(path);
+      var kop = Object.assign({"Content-Type":"application/json"}, headers);
+      var m1 = /^kv_store\?key=eq\.dag:([a-z0-9]+):(\d{4}-\d{2}-\d{2})&select=value$/.exec(p);
+      if(m1){
+        var r1 = await fetch(baseUrl + "/rest/v1/rpc/dag_lezen", {method:"POST", headers:kop, body:JSON.stringify({p_post:m1[1], p_datum:m1[2]})});
+        if(!r1.ok) return null;
+        var v = await r1.json();
+        return (v && typeof v === "object" && !Array.isArray(v)) ? [{value:v}] : null;
+      }
+      var m2 = /^kv_store\?key=in\.\((dag:[^)]*)\)&select=key,value$/.exec(p);
+      if(m2){
+        var keys = m2[1].split(",").filter(Boolean);
+        if(!keys.length || keys.length > 50) return null;
+        var r2 = await fetch(baseUrl + "/rest/v1/rpc/dagen_lezen", {method:"POST", headers:kop, body:JSON.stringify({p_keys:keys})});
+        if(!r2.ok) return null;
+        var rijen = await r2.json();
+        return (Array.isArray(rijen) && rijen.length) ? rijen : null;
+      }
+    }catch(e){ /* terugvallen op kv_store */ }
+    return null;
+  }
+
   async function sbSelect(path){
+    var viaT = await dagViaTabellen(DAG_URL, HEADERS, path); if(viaT) return viaT;
     var res = await fetch(DAG_URL + "/rest/v1/" + path, {headers: HEADERS});
     if(!res.ok) throw new Error("Supabase fout ("+res.status+")");
     return res.json();
