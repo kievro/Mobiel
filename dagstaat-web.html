@@ -813,6 +813,140 @@ async function sGet(key,fallback,shared){
   State.laadFouten.push(key);
   return fallback;
 }
+/* ---------- Dagstaat per cel opslaan (fase 3) ----------
+   Elke dag wordt bij het laden vastgelegd met zijn revisienummers (DAG_BASIS). Bij het opslaan wordt alleen het verschil
+   met die basis verstuurd (databasefunctie dag_wijzig). Heeft een ander intussen dezelfde cel of voertuigpositie gewijzigd,
+   dan wordt NIETS overschreven en krijg je een melding met de actuele versie. Ontbreekt de basis of de functie, dan wordt er
+   opgeslagen zoals voorheen (hele dag). Terugzetten naar het oude opslaan: zet DAG_PER_CEL op false. */
+let DAG_PER_CEL = true;
+const DAG_BASIS = {};          // 'dag:post:datum' -> {canon, revs:{cellen:{}, voertuig:{}}, meta_rev}
+let DAG_LAATSTE_CONFLICT = null;
+const DAG_SLEUTEL_RE = /^dag:([a-z0-9]+):(\d{4}-\d{2}-\d{2})$/;
+const DAG_BEKENDE_SLEUTELS = ['cellen','extraPersonen','afwezigen','voertuigIndeling','voertuigWijzigingen','ploegAanDienst','bijzonderheden','avondOefening'];
+function dagLeeg(v){ return v===undefined || v===null || v===''; }
+function dagStr(x){
+  if(x===undefined) return 'u';
+  if(x===null || typeof x!=='object') return JSON.stringify(x);
+  if(Array.isArray(x)) return '['+x.map(dagStr).join(',')+']';
+  return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+dagStr(x[k])).join(',')+'}';
+}
+function dagSchoon(o){ // zonder lege waarden, voor vergelijken
+  if(!o || typeof o!=='object' || Array.isArray(o)) return o;
+  const r={}; Object.keys(o).forEach(k=>{ if(!dagLeeg(o[k])) r[k]=o[k]; }); return r;
+}
+function dagCanon(dag){
+  const c = {cellen:{}, voertuig:{}, extra:{}, afwezig:[], meta:{}, onbekend:{}};
+  if(!dag || typeof dag!=='object') return c;
+  const cel = dag.cellen || {};
+  Object.keys(cel).forEach(rij=>{
+    const r = cel[rij]; if(!r || typeof r!=='object') return;
+    Object.keys(r).forEach(blok=>{ const sc = dagSchoon(r[blok]); if(sc && Object.keys(sc).length) c.cellen[rij+'|'+blok] = sc; });
+  });
+  let vi = dag.voertuigIndeling || {};
+  if(!vi.dag && !vi.avond && Object.keys(vi).length) vi = {dag:vi, avond:{}};   // oud, plat formaat
+  const vw = dag.voertuigWijzigingen || {};
+  ['dag','avond'].forEach(deel=>{
+    const pos = vi[deel] || {}, wij = vw[deel] || {};
+    new Set(Object.keys(pos).concat(Object.keys(wij))).forEach(pid=>{
+      const persoon = dagLeeg(pos[pid]) ? null : String(pos[pid]);
+      const w = (wij[pid] && typeof wij[pid]==='object') ? wij[pid] : {};
+      const vorige = dagLeeg(w.vorigeNaam) ? null : w.vorigeNaam, tijd = dagLeeg(w.tijdstip) ? null : w.tijdstip;
+      if(persoon===null && vorige===null && tijd===null) return;
+      c.voertuig[deel+'|'+pid] = {persoon, vorige_naam:vorige, tijdstip:tijd};
+    });
+  });
+  const vovrig = Object.assign({}, vi); delete vovrig.dag; delete vovrig.avond;
+  const wovrig = Object.assign({}, vw); delete wovrig.dag; delete wovrig.avond;
+  if(Object.keys(vovrig).length) c.onbekend.voertuigIndeling_overig = vovrig;
+  if(Object.keys(wovrig).length) c.onbekend.voertuigWijzigingen_overig = wovrig;
+  (Array.isArray(dag.extraPersonen) ? dag.extraPersonen : []).forEach((e, i)=>{
+    if(!e || dagLeeg(e.id)){ c.onbekend.extra_zonder_id = true; return; }
+    c.extra[e.id] = e;
+  });
+  c.afwezig = (Array.isArray(dag.afwezigen) ? dag.afwezigen : []).filter(x=>!dagLeeg(x)).map(String).sort();
+  c.meta = {ploegAanDienst: dagLeeg(dag.ploegAanDienst) ? null : dag.ploegAanDienst,
+            bijzonderheden: dagLeeg(dag.bijzonderheden) ? null : dag.bijzonderheden,
+            avondOefening: (dag.avondOefening===undefined || dag.avondOefening===null) ? null : !!dag.avondOefening};
+  Object.keys(dag).forEach(k=>{ if(DAG_BEKENDE_SLEUTELS.indexOf(k)<0 && !dagLeeg(dag[k])) c.onbekend[k] = dag[k]; });
+  return c;
+}
+// Verschil tussen de basis (zoals geladen/laatst opgeslagen) en het nieuwe dagobject.
+function dagDiff(basis, volgend, revs, metaRev){
+  if(dagStr(basis.onbekend) !== dagStr(volgend.onbekend)) return {fallback:true};
+  const delta = {cellen:[], voertuig:[]};
+  new Set(Object.keys(basis.cellen).concat(Object.keys(volgend.cellen))).forEach(k=>{
+    if(dagStr(basis.cellen[k]) === dagStr(volgend.cellen[k])) return;
+    const i = k.indexOf('|');
+    delta.cellen.push({rij:k.slice(0,i), blok:k.slice(i+1), waarde:volgend.cellen[k] || null, verwacht_rev:(revs.cellen[k]||0)});
+  });
+  new Set(Object.keys(basis.voertuig).concat(Object.keys(volgend.voertuig))).forEach(k=>{
+    if(dagStr(basis.voertuig[k]) === dagStr(volgend.voertuig[k])) return;
+    const i = k.indexOf('|'), v = volgend.voertuig[k] || {persoon:null, vorige_naam:null, tijdstip:null};
+    delta.voertuig.push({dagdeel:k.slice(0,i), positie:k.slice(i+1), persoon:v.persoon, vorige_naam:v.vorige_naam, tijdstip:v.tijdstip, verwacht_rev:(revs.voertuig[k]||0)});
+  });
+  const velden = {};
+  ['ploegAanDienst','bijzonderheden','avondOefening'].forEach(f=>{ if(basis.meta[f] !== volgend.meta[f]) velden[f] = volgend.meta[f]; });
+  if(Object.keys(velden).length) delta.meta = {velden, verwacht_meta_rev: metaRev};
+  const ez = [], ew = [];
+  Object.keys(volgend.extra).forEach(id=>{ if(dagStr(dagSchoon(basis.extra[id])) !== dagStr(dagSchoon(volgend.extra[id]))) ez.push(Object.assign({personId:null}, volgend.extra[id])); });
+  Object.keys(basis.extra).forEach(id=>{ if(!volgend.extra[id]) ew.push(id); });
+  if(ez.length) delta.extra_zet = ez;
+  if(ew.length) delta.extra_weg = ew;
+  const az = volgend.afwezig.filter(x=>basis.afwezig.indexOf(x)<0), aw = basis.afwezig.filter(x=>volgend.afwezig.indexOf(x)<0);
+  if(az.length) delta.afwezig_zet = az;
+  if(aw.length) delta.afwezig_weg = aw;
+  const leeg = !delta.cellen.length && !delta.voertuig.length && !delta.meta && !ez.length && !ew.length && !az.length && !aw.length;
+  return {delta, leeg};
+}
+function dagBasisVastleggen(key, rpcData){
+  // rpcData = antwoord van dag_lezen_rev, of null als de dag nog niet bestaat
+  DAG_BASIS[key] = {
+    canon: dagCanon(rpcData ? rpcData.dag : null),
+    revs: {cellen: Object.assign({}, rpcData && rpcData.cellen || {}), voertuig: Object.assign({}, rpcData && rpcData.voertuig || {})},
+    meta_rev: rpcData ? rpcData.meta_rev : 0
+  };
+}
+function dagBasisNaOpslaan(key, canonNieuw, antwoord){
+  const b = DAG_BASIS[key]; if(!b) return;
+  b.canon = canonNieuw;
+  const r = (antwoord && antwoord.revs) || {};
+  Object.keys(r.cellen||{}).forEach(k=>{ if(r.cellen[k]) b.revs.cellen[k] = r.cellen[k]; else delete b.revs.cellen[k]; });
+  Object.keys(r.voertuig||{}).forEach(k=>{ if(r.voertuig[k]) b.revs.voertuig[k] = r.voertuig[k]; else delete b.revs.voertuig[k]; });
+  if(antwoord && antwoord.meta_rev!=null) b.meta_rev = antwoord.meta_rev;
+}
+async function dagOpslaanPerCel(key, value){
+  const m = DAG_SLEUTEL_RE.exec(key), b = DAG_BASIS[key];
+  if(!DAG_PER_CEL || !m || !b || !supa) return {gebruikt:false};
+  const nieuw = dagCanon(value);
+  const d = dagDiff(b.canon, nieuw, b.revs, b.meta_rev);
+  if(d.fallback) return {gebruikt:false};
+  if(d.leeg) return {gebruikt:true, ok:true, leeg:true};
+  let res;
+  try{ res = await supa.rpc('dag_wijzig', {p_post:m[1], p_datum:m[2], p_delta:d.delta}); }
+  catch(e){ console.error('dag_wijzig mislukt', e); return {gebruikt:true, ok:false}; }
+  if(res.error){
+    const code = res.error.code || '';
+    if(code==='PGRST202' || code==='42883'){ console.warn('dag_wijzig bestaat nog niet; opslaan zoals voorheen'); return {gebruikt:false}; }
+    console.error('dag_wijzig fout', res.error); return {gebruikt:true, ok:false};
+  }
+  const r = res.data;
+  if(r && r.ok){ dagBasisNaOpslaan(key, nieuw, r); return {gebruikt:true, ok:true}; }
+  if(r && r.conflict) return {gebruikt:true, ok:false, conflict:true, conflicten:r.conflicten};
+  return {gebruikt:true, ok:false};
+}
+async function dagConflictMelden(key, conflicten){
+  const m = DAG_SLEUTEL_RE.exec(key); if(!m) return;
+  const n = ((conflicten&&conflicten.cellen)||[]).length, v = ((conflicten&&conflicten.voertuig)||[]).length, mt = (conflicten&&conflicten.meta) ? 1 : 0;
+  const delen = [];
+  if(n) delen.push(n+' cel'+(n===1?'':'len'));
+  if(v) delen.push(v+' voertuigpositie'+(v===1?'':'s'));
+  if(mt) delen.push('ploeg/bijzonderheden');
+  alert('Iemand anders heeft zojuist ook '+(delen.join(', ')||'iets')+' op deze dag gewijzigd.\n\nJouw wijziging is NIET opgeslagen, zodat er niets wordt overschreven. De actuele versie wordt nu ingeladen; voer je wijziging zo nodig opnieuw in.');
+  try{
+    if(m[1]===State.currentPost && m[2]===fmtKey(State.currentDate)){ await loadDag(State.currentPost, State.currentDate); render(); }
+    else { State.pinCache[m[1]+':'+m[2]] = await loadDagRaw(m[1], m[2]); render(); }
+  }catch(e){ console.error('herladen na conflict mislukt', e); }
+}
 async function sSet(key,value,shared){
   if(shared===false){
     try{
@@ -820,6 +954,14 @@ async function sSet(key,value,shared){
       markSaveStatus(true);
       return true;
     }catch(e){ console.error('localStorage fout',key,e); markSaveStatus(false); return false; }
+  }
+  if(typeof key==='string' && key.indexOf('dag:')===0 && DAG_PER_CEL){
+    const pc = await dagOpslaanPerCel(key, value);
+    if(pc.gebruikt){
+      if(pc.ok){ markSaveStatus(true); return true; }
+      if(pc.conflict){ DAG_LAATSTE_CONFLICT = key; markSaveStatus(false); await dagConflictMelden(key, pc.conflicten); return false; }
+      markSaveStatus(false); return false;
+    }
   }
   try{
     if(!supa) throw new Error('Supabase-bibliotheek niet geladen');
@@ -1210,6 +1352,17 @@ function pasRotatieToe(dagData, postId, date){
 }
 async function sGetDagMetRetry(key, pogingen){
   pogingen = pogingen || 3;
+  const dm = DAG_SLEUTEL_RE.exec(key);
+  if(DAG_PER_CEL && dm && supa){
+    try{
+      const rr = await supa.rpc('dag_lezen_rev', {p_post:dm[1], p_datum:dm[2]});
+      if(!rr.error){
+        dagBasisVastleggen(key, rr.data || null);
+        return { ok:true, data: rr.data ? rr.data.dag : null, updatedAt: rr.data ? rr.data.updated_at : null };
+      }
+    }catch(e){ console.warn('dag_lezen_rev mislukt, terugvallen op kv_store', e); }
+    delete DAG_BASIS[key];   // geen betrouwbare basis: opslaan gaat dan zoals voorheen
+  }
   for(let i=0; i<pogingen; i++){
     try{
       if(!supa) throw new Error('Supabase-bibliotheek niet geladen');
@@ -1236,7 +1389,10 @@ function isTekstveldActiefBinnenTab(){
   // Alleen relevant als dat veld ook daadwerkelijk in de planning/voertuigindeling-tab zit.
   return !!(el.closest('#tab-planning') || el.closest('#tab-voertuigindeling'));
 }
-function pasBinnenkomendeDagUpdateToe(nieuweWaarde, postId, datumStr){
+async function pasBinnenkomendeDagUpdateToe(nieuweWaarde, postId, datumStr){
+  if(DAG_PER_CEL){   // verse versie mét revisienummers ophalen, zodat de volgende opslag van de juiste basis uitgaat
+    try{ const vers = await sGetDagMetRetry('dag:'+postId+':'+datumStr); if(vers.ok && vers.data) nieuweWaarde = vers.data; }catch(e){ console.warn(e); }
+  }
   const dagData = normaliseerDag(nieuweWaarde);
   const verwerkt = pasRotatieToe(dagData, postId, parseKey(datumStr));
   if(postId===State.currentPost && datumStr===fmtKey(State.currentDate)){
@@ -1293,6 +1449,7 @@ async function loadDag(postId, date){
 // twijfel (bijv. een verbindingsfout tijdens de controle) wordt niet
 // geblokkeerd, om het gewone gebruik niet te hinderen.
 async function isGewijzigdSindsLaden(sleutelZonderPrefix){
+  if(DAG_PER_CEL && DAG_BASIS['dag:'+sleutelZonderPrefix]) return false;   // per cel gecontroleerd bij het opslaan
   try{
     const { data, error } = await supa.from('kv_store').select('updated_at').eq('key', 'dag:'+sleutelZonderPrefix).maybeSingle();
     if(error || !data) return false;
@@ -1309,6 +1466,7 @@ async function saveDag(){
     }
   }
   await sSet('dag:'+key, State.dag, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+key){ DAG_LAATSTE_CONFLICT = null; return; }   // actuele versie is al ingeladen
   State.dagUpdatedAt[key] = new Date().toISOString();
 }
 function dagContextForPost(postId){
@@ -1335,6 +1493,7 @@ async function saveDagVoorPost(postId, dagData){
     }
   }
   await sSet('dag:'+key, dagData, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+key){ DAG_LAATSTE_CONFLICT = null; return; }   // actuele versie is al ingeladen
   State.dagUpdatedAt[key] = new Date().toISOString();
   if(postId===State.currentPost) State.dag = dagData;
   else State.pinCache[key] = dagData;
@@ -1380,6 +1539,7 @@ async function koppelOefeningNaarPlanning(oefening){
     });
   }
   await sSet('dag:'+sleutel, dagData, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+sleutel){ DAG_LAATSTE_CONFLICT = null; return; }
   State.dagUpdatedAt[sleutel] = new Date().toISOString();
   if(isHuidige) State.dag = dagData;
   else State.pinCache[sleutel] = dagData;
@@ -1429,6 +1589,7 @@ async function ontkoppelOefeningVanPlanning(oefeningId, oud){
   }
   if(!verwijderd) return 0;                                // niets van deze oefening gevonden: niets opslaan
   await sSet('dag:'+sleutel, dagData, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+sleutel){ DAG_LAATSTE_CONFLICT = null; return 0; }
   State.dagUpdatedAt[sleutel] = new Date().toISOString();
   if(isHuidige) State.dag = dagData; else State.pinCache[sleutel] = dagData;
   await addLog(`Oefening '${oud.tekst}' uit de planning van ${oud.datum} gehaald (${verwijderd} cel${verwijderd===1?'':'len'}).`, oud.postId);
@@ -2286,6 +2447,7 @@ async function koppelMeerdereOefeningenNaarPlanning(oefeningen){
     return {overgeslagen:true}; // iemand anders wijzigde deze dag ondertussen -- niet overschrijven, gewoon overslaan
   }
   await sSet('dag:'+sleutel, dagData, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+sleutel){ DAG_LAATSTE_CONFLICT = null; return {overgeslagen:true}; }
   State.dagUpdatedAt[sleutel] = new Date().toISOString();
   if(isHuidige) State.dag = dagData;
   else State.pinCache[sleutel] = dagData;
@@ -5651,6 +5813,7 @@ async function koppelDuikOefeningNaarPlanning(duikOefening){
     });
   }
   await sSet('dag:'+sleutel, dagData, true);
+  if(DAG_LAATSTE_CONFLICT==='dag:'+sleutel){ DAG_LAATSTE_CONFLICT = null; return; }
   State.dagUpdatedAt[sleutel] = new Date().toISOString();
   if(isHuidige) State.dag = dagData; else State.pinCache[sleutel] = dagData;
 
