@@ -470,6 +470,19 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
 .pl-pop{flex-basis:100%;position:relative;}
 .pl-pop-in{position:absolute;top:0;left:0;z-index:60;width:min(600px,94vw);max-height:62vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);}
 .pl-pop-in .mededelingen-paneel,.pl-pop-in .field{margin-bottom:0;border:none;padding:0;background:none;}
+.pl-chip.pl-werk{padding:8px 14px;font-size:14px;border-width:2px;}
+.pl-chip.pl-werk .pl-icoon{font-size:16px;line-height:1;}
+.pl-chip.pl-vraag{background:#f0a93a;border-color:#f0a93a;color:#1a1204;box-shadow:0 0 0 0 rgba(240,169,58,.6);animation:plPuls 2.2s ease-out infinite;}
+.pl-chip.pl-vraag:hover,.pl-chip.pl-vraag.open{border-color:#fff;background:#ffbe55;}
+.pl-chip.pl-klaar{border-color:#4cae7d;color:#9be0bb;}
+.pl-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#1a1204;color:#f0a93a;font-weight:800;font-size:13px;}
+.pl-badge.pl-badge-ok{background:#4cae7d;color:#06210f;}
+.pl-badge-tekst{font-size:11px;font-weight:700;}
+@keyframes plPuls{0%{box-shadow:0 0 0 0 rgba(240,169,58,.55);}70%{box-shadow:0 0 0 9px rgba(240,169,58,0);}100%{box-shadow:0 0 0 0 rgba(240,169,58,0);}}
+@media (prefers-reduced-motion:reduce){.pl-chip.pl-vraag{animation:none;}}
+.pl-pop-in.pl-sleep{opacity:.06;pointer-events:none;transition:opacity .1s;}
+.pl-pop-in .pl-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.pl-pop-in .pl-oef{max-width:none;flex:1 1 230px;}
 .pl-layout{display:grid;grid-template-columns:minmax(0,1fr) 232px;gap:12px;align-items:start;}
 .pl-layout.zij-dicht{grid-template-columns:minmax(0,1fr) 38px;}
 .pl-main .table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;max-height:70vh;}
@@ -3749,12 +3762,31 @@ function plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, e
   const heeftBijz = !!(dagData.bijzonderheden && dagData.bijzonderheden.trim());
   const open = State.plPop || null;
   const chip = (key, label, n, dot)=>`<button type="button" class="pl-chip ${open===key?'open':''}" data-pl-pop="${key}"><span class="pl-dot ${dot?'':'leeg'}"></span>${label}${n?` <span class="pl-n">${n}</span>`:''}</button>`;
-  let chips = chip('med','Mededelingen',nMed,nMed>0) + chip('agenda','Agenda',nAgenda,nAgenda>0) + chip('bijz','Bijzonderheden',0,heeftBijz);
+  // Opvallende knoppen voor werk dat nog klaargezet moet worden: oefeningen en maandcontrole eerst
+  const werkChip = (key, icoon, label, totaal, nogTe)=>{
+    const st = totaal===0 ? '' : (nogTe>0 ? 'pl-vraag' : 'pl-klaar');
+    const badge = totaal===0 ? '' : (nogTe>0 ? `<span class="pl-badge">${nogTe}</span><span class="pl-badge-tekst">nog te plaatsen</span>` : `<span class="pl-badge pl-badge-ok">✓</span>`);
+    return `<button type="button" class="pl-chip pl-werk ${st} ${open===key?'open':''}" data-pl-pop="${key}"><span class="pl-icoon">${icoon}</span>${label}${badge}</button>`;
+  };
+  let chips = '';
+  if(plBalkActief(postId, dagData)){
+    const oefL = plOefeningenVanDag(postId, dagData);
+    const oefNog = oefL.filter(o=>!plGeplaatstAantal(dagData, o.id).cellen).length;
+    chips += werkChip('oef','📋','Oefeningen', oefL.length, oefNog);
+    const mcL = plMaandcontroles(postId, dagData);
+    if(mcL.length){
+      const mcNog = mcL.filter(m=>!plMcGepland(dagData, m.key).cellen).length;
+      chips += werkChip('mc','🔧','Maandcontrole', mcL.length, mcNog);
+    }
+  }
+  chips += chip('med','Mededelingen',nMed,nMed>0) + chip('agenda','Agenda',nAgenda,nAgenda>0) + chip('bijz','Bijzonderheden',0,heeftBijz);
   if(aantalAfw) chips += chip('afw','Afwezig',aantalAfw,true);
   if(aantalElders) chips += chip('elders','Elders ingezet',aantalElders,true);
   if(extraRowHtml) chips += `<button type="button" class="pl-chip ${open==='extra'?'open':''}" data-pl-pop="extra">＋ Extra persoon</button>`;
   let inhoud = '';
-  if(open==='med') inhoud = mededelingenPaneelHTML(postId, datumStr) || '<div class="empty-hint">Geen mededelingen voor deze dag.</div>';
+  if(open==='oef') inhoud = plOefPopHtml(postId, dagData);
+  else if(open==='mc') inhoud = plMcPopHtml(postId, dagData);
+  else if(open==='med') inhoud = mededelingenPaneelHTML(postId, datumStr) || '<div class="empty-hint">Geen mededelingen voor deze dag.</div>';
   else if(open==='agenda') inhoud = plAgendaHtml(postId, State.currentDate);
   else if(open==='bijz') inhoud = bijzHtml;
   else if(open==='afw') inhoud = afwezigenHtml;
@@ -8134,8 +8166,9 @@ function plGeplaatstAantal(dagData, oefId){
   Object.entries(dagData.cellen||{}).forEach(([pid,rij])=>{ Object.entries(rij||{}).forEach(([bid,c])=>{ if(c && c.oefeningId===oefId){ n++; per.add(pid); blokken.add(bid); } }); });
   return {cellen:n, personen:per.size, blokken:[...blokken]};
 }
-function plBalkHtml(postId, dagData){
-  if(postId!==State.currentPost || !dagData.ploegAanDienst) return '';
+function plBalkActief(postId, dagData){ return postId===State.currentPost && !!dagData.ploegAanDienst; }
+// Inhoud van de popup "Oefeningen" (sleepbare oefeningen van vandaag)
+function plOefPopHtml(postId, dagData){
   const lijst = plOefeningenVanDag(postId, dagData);
   const chips = lijst.map(o=>{
     const info = State.themaInfo[o.thema]||{};
@@ -8150,6 +8183,13 @@ function plBalkHtml(postId, dagData){
       ${status}<br><button type="button" class="btn small" data-pl="plaatsEen" data-oef="${esc(o.id)}">${(o.blokken||[]).length?'Plaats in rooster':'Kies blok door te slepen'}</button>
     </div>`;
   }).join('');
+  const heeftPlaatsbaar = lijst.some(o=>(o.blokken||[]).length);
+  return `<div class="pl-bar-kop"><b>Oefeningen vandaag</b>${heeftPlaatsbaar?`<button type="button" class="btn small primary" data-pl="plaatsAlle">Plaats alle in het rooster</button>`:''}</div>
+    ${lijst.length?`<div class="pl-chips">${chips}</div>`:'<div class="pl-hint" style="display:block">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster.</div>'}
+    <div class="pl-hint" style="display:block">Sleep een oefening op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Tijdens het slepen wordt dit venster doorzichtig.</div>`;
+}
+// Inhoud van de popup "Maandcontrole"
+function plMcPopHtml(postId, dagData){
   const mcLijst = plMaandcontroles(postId, dagData);
   const mcChips = mcLijst.map(m=>{
     const gp=plMcGepland(dagData, m.key);
@@ -8159,20 +8199,21 @@ function plBalkHtml(postId, dagData){
       ${status}<br><button type="button" class="btn small" data-pl="mcGedaan" data-key="${esc(m.key)}" title="Pas afvinken als de controle echt is uitgevoerd">✓ Gedaan</button>
     </div>`;
   }).join('');
-  const heeftPlaatsbaar = lijst.some(o=>(o.blokken||[]).length);
+  return `<div class="pl-bar-kop"><b>🔧 Maandcontroles deze maand</b></div>
+    ${mcLijst.length?`<div class="pl-chips">${mcChips}</div>`:'<div class="pl-hint" style="display:block">Geen openstaande maandcontroles voor deze ploeg deze maand.</div>'}
+    <div class="pl-hint" style="display:block">Sleep een maandcontrole op een cel, op de kolomkop of op een naam. "Gedaan" pas afvinken als de controle echt is uitgevoerd.</div>`;
+}
+// Werkbalk in de zijkolom: dag vullen vanuit een eerdere dag + ongedaan maken
+function plBalkHtml(postId, dagData){
+  if(!plBalkActief(postId, dagData)) return '';
   return `<div class="pl-bar">
     <div class="pl-bar-kop">
-      <b>Oefeningen vandaag</b>
-      ${heeftPlaatsbaar?`<button type="button" class="btn small primary" data-pl="plaatsAlle">Plaats alle in het rooster</button>`:''}
-      <span style="margin-left:auto;display:flex;gap:6px;align-items:center;">Lege cellen vullen met de dag van
+      <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">Lege cellen vullen met de dag van
         <select id="plKopieerBron"><option value="1">gisteren</option><option value="4">4 dagen eerder (zelfde ploeg)</option><option value="7">1 week eerder</option><option value="8">8 dagen eerder (zelfde ploeg)</option></select>
         <button type="button" class="btn small" data-pl="kopieerDag">Vullen</button>
         <button type="button" class="btn small" data-pl="undo" id="plUndoKnop" ${PL.undo.length?'':'disabled'} title="Ctrl+Z">↶ Ongedaan maken${PL.undo.length?': '+esc(PL.undo[PL.undo.length-1].label.toLowerCase()):''}</button>
       </span>
     </div>
-    ${lijst.length?`<div class="pl-chips">${chips}</div>`:'<div class="pl-hint">Voor deze ploeg staan vandaag geen oefeningen in het oefenrooster.</div>'}
-    ${mcLijst.length?`<div class="pl-bar-kop" style="margin-top:10px;"><b>🔧 Maandcontroles deze maand</b></div><div class="pl-chips">${mcChips}</div>`:''}
-    <div class="pl-hint">Sleep een oefening of 🔧 maandcontrole op een cel (één persoon), op de kolomkop (iedereen in dat blok) of op een naam (die persoon in de standaardblokken). Zet eerst de voertuigindeling en wie er is — "Plaats" werkt met de mensen die er nu staan en laat ingevulde cellen met rust. In het rooster: Shift+klik selecteert een gebied, Ctrl+C / Ctrl+V kopieert en plakt (ook uit Excel), het stipje rechtsonder vult door, ⠿ sleept een cel (Alt = kopie). Een maandcontrole blijft in de balk staan tot je hem afvinkt met ✓ Gedaan; sleep hem in twee blokken of kopieer de cel als hij langer duurt.</div>
   </div>`;
 }
 
@@ -8460,6 +8501,7 @@ function plExterneMatrix(txt){
     const blokEl=t.closest('[data-pl-blok]');
     if(blokEl){ PL.drag={type:'blok', typeId:blokEl.dataset.plBlok}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain','blok'); return; }
     const oef=t.closest('[data-pl-oef]');
+    if(t.closest && t.closest('#plPopIn')){ setTimeout(()=>{ const pi=document.getElementById('plPopIn'); if(pi) pi.classList.add('pl-sleep'); },0); }
     if(oef){ PL.drag={type:'oef', id:oef.dataset.plOef}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain', 'oefening'); return; }
     const mcEl=t.closest('[data-pl-mc]');
     if(mcEl){ PL.drag={type:'mc', key:mcEl.dataset.plMc}; e.dataTransfer.effectAllowed='copy'; e.dataTransfer.setData('text/plain','maandcontrole'); return; }
@@ -8488,7 +8530,7 @@ function plExterneMatrix(txt){
     e.preventDefault(); e.dataTransfer.dropEffect = (PL.drag.type==='cel' && !(e.altKey||e.ctrlKey||e.metaKey)) ? 'move' : 'copy';
     doel.el.classList.add('pl-drop');
   });
-  d.addEventListener('dragend', ()=>{ PL.drag=null; d.querySelectorAll('#planningGrid .pl-drop').forEach(x=>x.classList.remove('pl-drop')); });
+  d.addEventListener('dragend', ()=>{ PL.drag=null; const pi=document.getElementById('plPopIn'); if(pi) pi.classList.remove('pl-sleep'); d.querySelectorAll('#planningGrid .pl-drop').forEach(x=>x.classList.remove('pl-drop')); });
   d.addEventListener('drop', e=>{
     if(!PL.drag) return;
     const doel=dropDoel(e); const drag=PL.drag; PL.drag=null;
