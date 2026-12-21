@@ -43,10 +43,23 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), select:focus:
 .welkom-naam-form{display:flex;flex-direction:column;gap:10px;align-items:center;}
 .welkom-naam-form input{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:9px 12px;font-size:14px;color:var(--text);text-align:center;width:220px;}
 
-#app{max-width:1440px;margin:0 auto;padding:0 20px 60px;}
+#app{max-width:1880px;margin:0 auto;padding:0 18px 60px;}
 
 /* HEADER */
-header.top{position:sticky;top:0;z-index:20;background:linear-gradient(var(--bg) 85%, transparent);padding:18px 0 10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border-soft);margin-bottom:14px;}
+/* menu rechtsboven: alles wat niet dagelijks nodig is */
+.hdr-menu-wrap{position:relative;}
+.hdr-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:70;min-width:230px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:2px;}
+.hdr-menu.hidden{display:none;}
+.hdr-menu .menu-item{background:none;border:none;color:var(--text);text-align:left;padding:9px 12px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+.hdr-menu .menu-item:hover{background:var(--surface-3);}
+.hdr-menu .menu-item.hidden{display:none;}
+.hdr-menu .menu-voet{border-top:1px solid var(--border-soft);margin-top:4px;padding:8px 12px 4px;font-size:11px;color:var(--text-faint);}
+#btnMenu.actief-tab{border-color:var(--red);color:var(--text);}
+nav.tabs button.in-menu{display:none;}
+@media (max-width:1500px){.user-chip .rol-tekst{display:none;}}
+.hdr-menu-wrap .save-dot{display:none;}
+
+header.top{position:sticky;top:0;z-index:20;background:linear-gradient(var(--bg) 85%, transparent);padding:12px 0 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border-soft);margin-bottom:12px;}
 .brand{display:flex;flex-direction:column;gap:2px;margin-right:8px;}
 .brand-name{font-family:var(--font-display);font-size:22px;font-weight:700;color:var(--text);cursor:pointer;}
 .brand-sub{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--red);font-weight:600;}
@@ -70,7 +83,7 @@ header.top{position:sticky;top:0;z-index:20;background:linear-gradient(var(--bg)
 .datenav{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px 8px;position:relative;}
 .datenav button.iconbtn{background:none;border:none;color:var(--text-dim);font-size:16px;padding:4px 8px;border-radius:5px;}
 .datenav button.iconbtn:hover{background:var(--surface-2);color:var(--text);}
-.datenav .datelabel{font-family:var(--font-mono);font-size:14px;min-width:190px;text-align:center;text-transform:capitalize;}
+.datenav .datelabel{font-family:var(--font-mono);font-size:14px;min-width:168px;text-align:center;text-transform:capitalize;}
 .datenav input[type=date]{background:none;border:none;color:var(--text-dim);font-family:var(--font-mono);font-size:12px;width:0;opacity:0;position:absolute;}
 .btn{background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:9px 14px;border-radius:var(--radius);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;}
 .btn:hover{background:var(--surface-3);}
@@ -97,7 +110,7 @@ nav.tabs button.active{color:var(--text);border-bottom-color:var(--red);}
 .user-chip button{background:none;border:none;color:var(--text-faint);font-size:11px;padding:0;text-decoration:underline;}
 .user-chip button:hover{color:var(--text);}
 .rol-preview-banner{background:rgba(245,166,35,.12);border:1px solid var(--amber);border-radius:8px;padding:9px 14px;font-size:13px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-.load-warning{background:rgba(245,166,35,.12);border:1px solid var(--amber);border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.load-warning{background:rgba(245,166,35,.12);border:1px solid var(--amber);border-radius:8px;padding:6px 12px;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 
 .dashboard-title{font-family:var(--font-display);font-size:22px;margin-bottom:4px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
 .dashboard-title-datum{font-family:var(--font-body);font-size:13px;font-weight:400;color:var(--text-dim);text-transform:capitalize;}
@@ -175,7 +188,7 @@ th.col-smal .th-naam{font-size:11px;}
 .voertuig-wijziging-ok:hover{color:var(--text);}
 .voertuig-sectie{margin-bottom:26px;}
 .voertuig-sectie-titel{font-family:var(--font-display);font-size:15px;margin-bottom:10px;}
-.cell-wrap{border-left:3px solid var(--border-soft);display:flex;flex-direction:column;min-width:150px;height:100%;position:relative;}
+.cell-wrap{border-left:4px solid var(--border-soft);display:flex;flex-direction:column;min-width:150px;height:100%;position:relative;}
 
 /* planning: oefeningen-balk, selectie, slepen, vulgreep */
 .pl-bar{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:0 0 10px;}
@@ -385,7 +398,9 @@ table.pers-table tr:last-child td{border-bottom:none;}
 .hint{font-size:11px;color:var(--text-faint);margin-top:4px;line-height:1.4;}
 
 /* SETTINGS */
-.settings-tabs{display:flex;gap:4px;margin-bottom:16px;flex-wrap:wrap;border-bottom:1px solid var(--border-soft);}
+.settings-tabs{display:flex;gap:6px 18px;margin-bottom:16px;flex-wrap:wrap;border-bottom:1px solid var(--border-soft);padding-bottom:6px;}
+.stab-groep{display:flex;flex-wrap:wrap;align-items:center;gap:2px;}
+.stab-kop{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);font-weight:700;margin-right:6px;}
 .settings-tabs button{background:none;border:none;color:var(--text-dim);padding:8px 12px;font-size:12px;font-weight:600;border-bottom:2px solid transparent;}
 .settings-tabs button.active{color:var(--text);border-bottom-color:var(--amber);}
 .settings-panel{display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;padding-right:4px;}
@@ -539,16 +554,22 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
     <button class="btn today" id="btnToday">Vandaag</button>
     <button class="btn ghost" id="btnHerlaadDag" title="Haal de planning van deze dag opnieuw op uit de opslag">🔄</button>
     <span class="save-status" id="saveStatus"></span>
-    <span class="fetch-status" id="fetchStatus" title="Tijdstip waarop deze pagina de gegevens voor het laatst heeft opgehaald"></span>
-    <span class="versie-badge" id="versieBadge"></span>
     <select class="postselect hidden" id="rolSelect" title="Bekijk als rol (alleen zichtbaar voor Beheer) — laat zien wat een andere rol te zien krijgt."></select>
     <span class="user-chip" id="userChip"></span>
-    <button class="btn ghost hidden" id="btnOnline" title="Wie is er nu online (alleen zichtbaar voor beheer en pco)">👥 —</button>
-    <button class="btn ghost hidden" id="btnLogins" title="Wie heeft wanneer ingelogd of een account geactiveerd (alleen zichtbaar voor beheer en pco)">🔑 Logins</button>
-    <button class="btn ghost" id="btnUitloggen" title="Uitloggen">🚪 Uitloggen</button>
-    <button class="btn ghost" id="btnPrint">🖨 Printen</button>
-    <button class="btn ghost" id="btnExport">⬇ Exporteren</button>
-    <button class="btn ghost" id="btnSettings">⚙ Instellingen</button>
+    <div class="hdr-menu-wrap">
+      <button class="btn ghost" id="btnMenu" aria-haspopup="true" aria-expanded="false">☰ Menu</button>
+      <div class="hdr-menu hidden" id="hdrMenu" role="menu">
+        <button class="menu-item" id="btnPrint">🖨 Printen</button>
+        <button class="menu-item" id="btnExport">⬇ Exporteren</button>
+        <button class="menu-item hidden" id="mnuPersoneel" data-menu-tab="personeel">👥 Personeel</button>
+        <button class="menu-item hidden" id="mnuLog" data-menu-tab="log">📜 Log</button>
+        <button class="menu-item hidden" id="btnOnline" title="Wie is er nu online (alleen zichtbaar voor beheer en pco)">🟢 Online —</button>
+        <button class="menu-item hidden" id="btnLogins" title="Wie heeft wanneer ingelogd of een account geactiveerd (alleen zichtbaar voor beheer en pco)">🔑 Logins</button>
+        <button class="menu-item" id="btnSettings">⚙ Instellingen</button>
+        <button class="menu-item" id="btnUitloggen" title="Uitloggen">🚪 Uitloggen</button>
+        <div class="menu-voet"><span class="fetch-status" id="fetchStatus" title="Tijdstip waarop deze pagina de gegevens voor het laatst heeft opgehaald"></span> <span class="versie-badge" id="versieBadge"></span></div>
+      </div>
+    </div>
   </header>
   <div class="rol-preview-banner hidden" id="rolPreviewBanner">
     Je bekijkt nu als <strong id="rolPreviewLabel"></strong> — dit is alleen een voorbeeldweergave.
@@ -564,8 +585,8 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
     <button data-tab="overdracht">Overdracht</button>
     <button data-tab="oefenrooster">Oefenrooster</button>
     <button data-tab="diensten">Diensten</button>
-    <button data-tab="personeel">Personeel</button>
-    <button data-tab="log">Log</button>
+    <button data-tab="personeel" class="in-menu">Personeel</button>
+    <button data-tab="log" class="in-menu">Log</button>
   </nav>
 
   <section id="tab-dashboard" class="hidden"><div id="dashboardGrid"></div></section>
@@ -668,22 +689,30 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
   <div class="modal-box wide">
     <div class="modal-head"><h3>Instellingen <span style="font-size:11px;font-weight:400;color:var(--text-dim);">— versie van <span id="versieDatumPlekhouder"></span></span></h3><button class="modal-close" id="closeSettings">✕</button></div>
     <div class="settings-tabs">
-      <button data-stab="algemeen" class="active">Algemeen</button>
-      <button data-stab="posten">Posten &amp; ploegen</button>
-      <button data-stab="rooster">Rooster (draaiende dienst)</button>
-      <button data-stab="specialismen">Specialismen</button>
-      <button data-stab="themas">Thema's oefenrooster</button>
-      <button data-stab="materialen">Materialen bestellen</button>
-      <button data-stab="voertuigcontrole">Voertuigcontrole</button>
-      <button data-stab="voertuigfuncties">Voertuigfuncties per post</button>
-      <button data-stab="types">Activiteit-typen</button>
-      <button data-stab="planningblokken">Planning-blokken per post</button>
-      <button data-stab="koppeling">Koppeling C-Quential</button>
-      <button data-stab="wegafsluitingen">Wegafsluitingen</button>
-      <button data-stab="maandcontroles">Maandcontroles voertuigen</button>
-      <button data-stab="weekbericht">Weekbericht</button>
-      <button data-stab="data">Data</button>
-      <button data-stab="exporteren">Exporteren</button>
+      <div class="stab-groep"><span class="stab-kop">Organisatie</span>
+        <button data-stab="algemeen" class="active">Algemeen</button>
+        <button data-stab="posten">Posten &amp; ploegen</button>
+        <button data-stab="rooster">Rooster (draaiende dienst)</button>
+        <button data-stab="specialismen">Specialismen</button>
+      </div>
+      <div class="stab-groep"><span class="stab-kop">Planning</span>
+        <button data-stab="types">Activiteit-typen</button>
+        <button data-stab="planningblokken">Planning-blokken per post</button>
+        <button data-stab="themas">Thema's oefenrooster</button>
+        <button data-stab="materialen">Materialen bestellen</button>
+        <button data-stab="maandcontroles">Maandcontroles voertuigen</button>
+      </div>
+      <div class="stab-groep"><span class="stab-kop">Voertuigen</span>
+        <button data-stab="voertuigcontrole">Voertuigcontrole</button>
+        <button data-stab="voertuigfuncties">Voertuigfuncties per post</button>
+        <button data-stab="wegafsluitingen">Wegafsluitingen</button>
+      </div>
+      <div class="stab-groep"><span class="stab-kop">Koppelingen &amp; data</span>
+        <button data-stab="koppeling">Koppeling C-Quential</button>
+        <button data-stab="weekbericht">Weekbericht</button>
+        <button data-stab="data">Data</button>
+        <button data-stab="exporteren">Exporteren</button>
+      </div>
     </div>
     <div class="settings-panel" id="settingsPanel"></div>
   </div>
@@ -832,6 +861,7 @@ async function sGet(key,fallback,shared){
    dan wordt NIETS overschreven en krijg je een melding met de actuele versie. Ontbreekt de basis of de functie, dan wordt er
    opgeslagen zoals voorheen (hele dag). Terugzetten naar het oude opslaan: zet DAG_PER_CEL op false. */
 let DAG_PER_CEL = true;
+const PL_RUSTIG = true;   // rooster: cellen in een zachte tint met gekleurde rand i.p.v. vol gekleurd (false = oude weergave)
 const DAG_BASIS = {};          // 'dag:post:datum' -> {canon, revs:{cellen:{}, voertuig:{}}, meta_rev}
 let DAG_LAATSTE_CONFLICT = null;
 const DAG_SLEUTEL_RE = /^dag:([a-z0-9]+):(\d{4}-\d{2}-\d{2})$/;
@@ -3040,6 +3070,7 @@ function pasRolToe(){
     btn.classList.toggle('hidden', !toegang.tabs.includes(btn.dataset.tab));
   });
   document.getElementById('btnSettings').classList.toggle('hidden', !toegang.instellingen);
+  ['personeel','log'].forEach(t=>{ const m=document.getElementById(t==='personeel'?'mnuPersoneel':'mnuLog'); if(m) m.classList.toggle('hidden', !toegang.tabs.includes(t)); });
   const magBeheerGebruikers = State.rolWerkelijk==='beheer' || State.rolWerkelijk==='pco';
   document.getElementById('btnGebruikers').classList.toggle('hidden', !magBeheerGebruikers);
   document.getElementById('btnOnline').classList.toggle('hidden', !magAanwezigheidZien());
@@ -3779,7 +3810,9 @@ function plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, e
       chips += werkChip('mc','🔧','Maandcontrole', mcL.length, mcNog);
     }
   }
-  chips += chip('med','Mededelingen',nMed,nMed>0) + chip('agenda','Agenda',nAgenda,nAgenda>0) + chip('bijz','Bijzonderheden',0,heeftBijz);
+  if(nMed>0 || open==='med') chips += chip('med','Mededelingen',nMed,nMed>0);
+  if(nAgenda>0 || open==='agenda') chips += chip('agenda','Agenda',nAgenda,nAgenda>0);
+  chips += `<button type="button" class="pl-chip ${open==='bijz'?'open':''}" data-pl-pop="bijz"><span class="pl-dot ${heeftBijz?'':'leeg'}"></span>${heeftBijz?'Bijzonderheden':'＋ Bijzonderheid'}</button>`;
   if(aantalAfw) chips += chip('afw','Afwezig',aantalAfw,true);
   if(aantalElders) chips += chip('elders','Elders ingezet',aantalElders,true);
   if(extraRowHtml) chips += `<button type="button" class="pl-chip ${open==='extra'?'open':''}" data-pl-pop="extra">＋ Extra persoon</button>`;
@@ -3862,8 +3895,8 @@ function buildPlanningPanelHTML(postId, dagData){
         const cells = cfg.werkblokken.filter(b=>b.id!=='avond'||toonAvond).map(b=>{
           const cel = getCel(dagData, r.rowId, b.id);
           const t = cfg.activiteitTypes.find(x=>x.id===cel.typeId);
-          const bg = t ? t.kleur : 'transparent';
-          const fg = t ? (t.tekstKleur||contrastTextColor(t.kleur)) : 'var(--text)';
+          const bg = t ? (PL_RUSTIG ? `color-mix(in srgb, ${t.kleur} 24%, var(--surface))` : t.kleur) : 'transparent';
+          const fg = t ? (PL_RUSTIG ? 'var(--text)' : (t.tekstKleur||contrastTextColor(t.kleur))) : 'var(--text)';
           const slotPost = r.isExtra ? null : (eldersKaart[r.rowId] && eldersKaart[r.rowId].perBlok[b.id]);
           if(slotPost){
             const slotTekst = '🔒 '+esc(postNaam(slotPost));
@@ -7691,6 +7724,20 @@ function wireEvents(){
   });
   document.getElementById('userChip').addEventListener('click', e=>{
   });
+  (function(){
+    const knop=document.getElementById('btnMenu'), menu=document.getElementById('hdrMenu');
+    const sluit=()=>{ menu.classList.add('hidden'); knop.setAttribute('aria-expanded','false'); };
+    const sync=()=>{ knop.classList.toggle('actief-tab', State.activeTab==='personeel' || State.activeTab==='log'); };
+    knop.addEventListener('click', e=>{ e.stopPropagation(); const open=menu.classList.toggle('hidden')===false; knop.setAttribute('aria-expanded', open?'true':'false'); });
+    menu.addEventListener('click', e=>{
+      const it=e.target.closest('.menu-item'); if(!it) return;
+      sluit();
+      if(it.dataset.menuTab){ const nb=document.querySelector('nav.tabs button[data-tab="'+it.dataset.menuTab+'"]'); if(nb) nb.click(); setTimeout(sync,50); }
+    });
+    document.addEventListener('click', e=>{ if(!e.target.closest('.hdr-menu-wrap')) sluit(); });
+    document.addEventListener('keydown', e=>{ if(e.key==='Escape') sluit(); });
+    document.querySelectorAll('nav.tabs button').forEach(b=>b.addEventListener('click', ()=>setTimeout(sync,50)));
+  })();
   document.getElementById('btnGebruikers').addEventListener('click', openGebruikersScherm);
   document.getElementById('btnOnline').addEventListener('click', openAanwezigheidModal);
   document.getElementById('btnLogins').addEventListener('click', openLoginOverzicht);
