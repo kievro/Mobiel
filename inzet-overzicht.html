@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inzet-overzicht — Brandweer VGGM</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#14161a;--surface:#1c1f25;--surface-2:#23272e;--surface-3:#2b3039;--border:#343a44;--border-soft:#2a2f37;--text:#eceef1;--text-dim:#a9b0bb;--text-faint:#7b8390;--red:#e33629;--lime:#d7e100;--amber:#f0a93a;--green:#4cae7d;--font-display:"Helvetica Neue",Arial,sans-serif;--font-body:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--font-mono:ui-monospace,Menlo,Consolas,monospace;}
+*{box-sizing:border-box;}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;}
+.hidden{display:none !important;}
+#app{max-width:1880px;margin:0 auto;padding:0 18px 60px;}
+header.top{display:flex;align-items:center;gap:14px;padding:14px 0 10px;border-bottom:1px solid var(--border-soft);margin-bottom:14px;flex-wrap:wrap;}
+header.top h1{font-family:var(--font-display);font-size:20px;margin:0;}
+header.top small{color:var(--text-dim);}
+header.top a{color:var(--text-dim);text-decoration:none;margin-left:auto;font-size:13px;}
+header.top a:hover{color:var(--text);}
+.filters{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin-bottom:14px;}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-faint);text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+.filters select,.filters input[type=date]{background:var(--surface-2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:7px 8px;font-size:13px;min-width:130px;font-family:inherit;}
+.filters .chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-weight:500;font-size:13px;color:var(--text-dim);letter-spacing:0;padding-bottom:7px;}
+.btn{background:var(--surface-3);border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+.btn:hover{border-color:var(--text-dim);}
+.btn.primary{background:var(--red);border-color:var(--red);}
+.btn.small{padding:4px 9px;font-size:12px;}
+.presets{display:flex;gap:6px;flex-wrap:wrap;}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+.kpi b{display:block;font-size:26px;font-family:var(--font-display);}
+.kpi span{font-size:12px;color:var(--text-dim);}
+.kpi.warn b{color:var(--amber);}
+nav.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border-soft);margin-bottom:12px;}
+nav.tabs button{background:none;border:none;color:var(--text-dim);padding:10px 16px;font-size:13px;font-weight:600;border-bottom:2px solid transparent;cursor:pointer;font-family:inherit;}
+nav.tabs button.active{color:var(--text);border-bottom-color:var(--red);}
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap;}
+.tools .hint{color:var(--text-faint);font-size:12px;}
+.tablewrap{overflow:auto;max-height:calc(100vh - 330px);border:1px solid var(--border);border-radius:10px;background:var(--surface);}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;}
+th,td{padding:7px 10px;border-bottom:1px solid var(--border-soft);text-align:right;white-space:nowrap;}
+th{position:sticky;top:0;background:var(--surface-2);z-index:2;cursor:pointer;font-weight:600;color:var(--text-dim);user-select:none;}
+th:hover{color:var(--text);}
+th.sorted{color:var(--lime);}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface-2);z-index:1;}
+th:first-child{z-index:3;}
+td.naam{cursor:pointer;font-weight:600;}
+td.naam:hover{color:var(--lime);}
+td.nul{color:var(--text-faint);}
+tr.totaal td{font-weight:700;background:var(--surface-2);position:sticky;bottom:0;}
+tr.detail td{text-align:left;background:var(--bg);white-space:normal;padding:10px 14px;}
+.badge{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;}
+.badge.post{background:#4a2a14;color:#ffbf8a;}
+.badge.ploeg{background:#2a2f4a;color:#a9b6ff;}
+.badge.beide{background:#4a1f2a;color:#ffb0c0;}
+.bars{display:grid;gap:6px;}
+.bar{display:grid;grid-template-columns:230px 1fr 140px;gap:10px;align-items:center;cursor:pointer;}
+.bar:hover .bn{color:var(--lime);}
+.bar .bn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar .bt{background:var(--surface-2);border-radius:5px;height:18px;overflow:hidden;}
+.bar .bt i{display:block;height:100%;border-radius:5px;}
+.bar .bw{text-align:right;color:var(--text-dim);font-family:var(--font-mono);font-size:12px;}
+.melding{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:24px;max-width:560px;margin:60px auto;text-align:center;line-height:1.5;}
+.melding a{color:var(--lime);}
+.lijst{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;}
+.lijst div{font-size:12.5px;color:var(--text-dim);}
+.lijst b{color:var(--text);font-family:var(--font-mono);font-weight:600;margin-right:6px;}
+@media print{header.top a,.filters,.tools,nav.tabs{display:none;}.tablewrap{max-height:none;overflow:visible;}body{background:#fff;color:#000;}}
+</style>
+</head>
+<body>
+<div id="melding" class="melding">Bezig met laden…</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <h1>Inzet-overzicht</h1><small id="wieIsDit"></small>
+    <a href="./webindex.html">← Terug naar het menu</a>
+  </header>
+
+  <div class="filters">
+    <label>Van<input type="date" id="fVan"></label>
+    <label>Tot en met<input type="date" id="fTot"></label>
+    <div class="presets" style="align-self:flex-end;padding-bottom:1px;">
+      <button class="btn small" data-preset="maand">Deze maand</button>
+      <button class="btn small" data-preset="vorigemaand">Vorige maand</button>
+      <button class="btn small" data-preset="kwartaal">Dit kwartaal</button>
+      <button class="btn small" data-preset="jaar">Dit jaar</button>
+    </div>
+    <button class="btn primary" id="btnLaad">Ophalen</button>
+    <span style="width:1px;height:32px;background:var(--border);"></span>
+    <label>Post<select id="fPost"></select></label>
+    <label>Ploeg aan dienst<select id="fPloeg"></select></label>
+    <label>Persoon<select id="fPersoon"></select></label>
+    <label>Activiteit<select id="fType"></select></label>
+    <label>Groep<select id="fGroep"><option value="">Iedereen</option><option value="beroeps">Beroeps</option><option value="vrijwillig">Vrijwillig</option></select></label>
+    <label class="chk"><input type="checkbox" id="fBriefing"> Briefing meetellen</label>
+    <label class="chk"><input type="checkbox" id="fVrij"> Vrije dienst meetellen</label>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="persoon" class="active">Per persoon</button>
+    <button data-tab="elders">Andere post of ploeg</button>
+    <button data-tab="activiteit">Per activiteit</button>
+  </nav>
+
+  <div class="tools">
+    <button class="btn" id="btnExcel">⬇ Naar Excel</button>
+    <button class="btn" id="btnReset">Filters wissen</button>
+    <span class="hint" id="toolHint"></span>
+  </div>
+
+  <div id="tab-persoon"><div class="tablewrap"><table id="tblPersoon"></table></div></div>
+  <div id="tab-elders" class="hidden"><div class="tablewrap"><table id="tblElders"></table></div></div>
+  <div id="tab-activiteit" class="hidden"><div class="bars" id="bars"></div></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var SUPABASE_URL = "https://iyquepqubfqrhybriqif.supabase.co";
+var SUPABASE_KEY = "sb_publishable_Pb0fFfxZQggKnFCtJYMH9A_avw0GaPn";   // de publieke sleutel die alle pagina's al gebruiken
+var supa = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+var D = null;               // antwoord van inzet_overzicht
+var M = {};                 // opzoektabellen
+var S = {tab:"persoon", sortP:{k:"totaal", dir:-1}, sortE:{k:"totaal", dir:-1}, open:{}};
+var BLOK_NAAM = {briefing:"Briefing", blok1:"Blok 1", blok2:"Blok 2", blok3:"Blok 3", blok4:"Blok 4", avond:"Avond"};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function pad(n){ return (n<10?"0":"")+n; }
+function iso(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+function dagTekst(s){ var d = new Date(s+"T12:00:00"); return ["zo","ma","di","wo","do","vr","za"][d.getDay()]+" "+pad(d.getDate())+"-"+pad(d.getMonth()+1)+"-"+d.getFullYear(); }
+function toonMelding(html){ $("melding").innerHTML = html; $("melding").classList.remove("hidden"); $("app").classList.add("hidden"); }
+
+/* ---------- start: inlog controleren, dan gegevens ophalen ---------- */
+async function start(){
+  if(!supa){ toonMelding("De pagina kon de verbinding niet laden. Controleer je internet en vernieuw de pagina."); return; }
+  var s = await supa.auth.getSession();
+  if(!s.data || !s.data.session){
+    toonMelding("Je bent niet ingelogd.<br><br><a href='./webindex.html'>Ga naar het menu en log in</a>, open daarna dit overzicht opnieuw.");
+    return;
+  }
+  var nu = new Date();
+  $("fVan").value = nu.getFullYear()+"-01-01"; $("fTot").value = nu.getFullYear()+"-12-31";
+  await laad();
+}
+
+async function laad(){
+  var van = $("fVan").value, tot = $("fTot").value;
+  if(!van || !tot || van > tot){ alert("Kies een geldige periode (van vóór tot)."); return; }
+  $("btnLaad").disabled = true; $("btnLaad").textContent = "Bezig…";
+  var r = await supa.rpc("inzet_overzicht", {p_van: van, p_tot: tot});
+  $("btnLaad").disabled = false; $("btnLaad").textContent = "Ophalen";
+  if(r.error){
+    var m = String(r.error.message||"");
+    if(/geen toegang/i.test(m) || r.error.code==="42501") toonMelding("Dit overzicht is alleen voor beheer, pco en bevelvoerder.<br><br><a href='./webindex.html'>← Terug naar het menu</a>");
+    else if(/PGRST202|42883|does not exist|schema cache/i.test(m+" "+(r.error.code||""))) toonMelding("Het overzicht is nog niet klaargezet in de database. Laat beheer het script <b>12-inzet-overzicht.sql</b> draaien.");
+    else if($("app").classList.contains("hidden")) toonMelding("Ophalen mislukt: "+esc(m));
+    else alert("Ophalen mislukt: "+m);
+    return;
+  }
+  D = r.data;
+  bouwOpzoek(); vulFilters();
+  $("melding").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("wieIsDit").textContent = "ingelogd als "+({beheer:"beheer", pco:"pco", bevelvoerder:"bevelvoerder"}[D.rol]||D.rol);
+  render();
+}
+
+function bouwOpzoek(){
+  M.pers = {}; D.personen.forEach(function(p){ M.pers[p.id] = p; });
+  M.voor = {}; D.voormalig.forEach(function(p){ M.voor[p.id] = p; });
+  M.post = {}; D.posten.forEach(function(p){ M.post[p.id] = p.naam; });
+  M.ploeg = {}; D.ploegen.forEach(function(p){ M.ploeg[p.id] = p.naam; });
+  M.type = {}; D.types.forEach(function(t){ M.type[t.id] = t; });
+  M.dagPloeg = {}; D.dagen.forEach(function(d){ M.dagPloeg[d[0]+"|"+d[1]] = d[2]; });
+}
+function persNaam(id){ var p = M.pers[id] || M.voor[id]; return p ? p.naam + (M.pers[id] ? "" : " (voormalig)") : id; }
+function postNaam(id){ return M.post[id] || id || "—"; }
+function ploegNaam(id){ if(!id) return "—"; var n = M.ploeg[id] || id; var pp = (D.ploegen.filter(function(x){ return x.id===id; })[0]||{}).post; return pp && M.post[pp] ? n+" ("+M.post[pp].replace(/^Post /,"")+")" : n; }
+function activiteitLabel(c){ return c[3] && M.type[c[3]] ? M.type[c[3]].naam : (c[4] ? c[4] : "(onbekend)"); }
+function activiteitKleur(c){ return c[3] && M.type[c[3]] ? M.type[c[3]].kleur : "#7b8390"; }
+
+function vulFilters(){
+  function opties(sel, items, eerste, behoud){
+    var huidig = behoud ? $(sel).value : "";
+    $(sel).innerHTML = "<option value=''>"+eerste+"</option>" + items.map(function(i){ return "<option value='"+esc(i[0])+"'>"+esc(i[1])+"</option>"; }).join("");
+    if(huidig && items.some(function(i){ return i[0]===huidig; })) $(sel).value = huidig;
+  }
+  opties("fPost", D.posten.map(function(p){ return [p.id, p.naam]; }), "Alle posten", true);
+  opties("fPloeg", D.ploegen.map(function(p){ return [p.id, ploegNaam(p.id)]; }), "Alle ploegen", true);
+  var ids = {}; D.cellen.forEach(function(c){ ids[c[2]] = 1; });
+  opties("fPersoon", Object.keys(ids).sort(function(a,b){ return persNaam(a).localeCompare(persNaam(b),"nl"); }).map(function(i){ return [i, persNaam(i)]; }), "Iedereen", true);
+  var labels = {}; D.cellen.forEach(function(c){ labels[activiteitLabel(c)] = 1; });
+  opties("fType", Object.keys(labels).sort(function(a,b){ return a.localeCompare(b,"nl"); }).map(function(l){ return [l, l]; }), "Alle activiteiten", true);
+}
+
+/* ---------- filteren en rekenen ---------- */
+function gefilterd(){
+  var post = $("fPost").value, ploeg = $("fPloeg").value, pers = $("fPersoon").value, typ = $("fType").value, groep = $("fGroep").value;
+  var briefing = $("fBriefing").checked, vrij = $("fVrij").checked;
+  return D.cellen.filter(function(c){
+    if(!briefing && c[5]==="briefing") return false;
+    if(!vrij && c[3]==="t-vrij") return false;
+    if(post && c[1]!==post) return false;
+    if(pers && c[2]!==pers) return false;
+    if(ploeg && M.dagPloeg[c[0]+"|"+c[1]]!==ploeg) return false;
+    if(typ && activiteitLabel(c)!==typ) return false;
+    if(groep){ var p = M.pers[c[2]]; if(!p || p.type!==groep) return false; }
+    return true;
+  });
+}
+
+function persoonDagen(cellen){
+  // één regel per persoon per dag per post waarop minstens één (gefilterd) blok staat
+  var map = {};
+  cellen.forEach(function(c){
+    var k = c[0]+"|"+c[1]+"|"+c[2];
+    if(!map[k]) map[k] = {datum:c[0], post:c[1], pers:c[2], ploeg:M.dagPloeg[c[0]+"|"+c[1]]||null, blokken:0};
+    map[k].blokken++;
+  });
+  return Object.keys(map).map(function(k){ return map[k]; });
+}
+
+function eldersBepalen(pd){
+  var p = M.pers[pd.pers]; if(!p || !p.post || !p.ploeg) return null;      // voormalig of niet ingedeeld: geen oordeel
+  var anderePost = pd.post !== p.post;
+  var andereP = !!pd.ploeg && pd.ploeg !== p.ploeg;
+  if(!anderePost && !andereP) return {soort:"eigen"};
+  return {soort: anderePost ? (andereP ? "beide" : "post") : "ploeg", anderePost:anderePost, andereP:andereP};
+}
+
+/* ---------- tonen ---------- */
+function render(){
+  var cellen = gefilterd(), pds = persoonDagen(cellen);
+  var personen = {}; cellen.forEach(function(c){ personen[c[2]] = 1; });
+  var elders = 0, anderePostN = 0, anderePloegN = 0, onbekend = 0;
+  pds.forEach(function(pd){ var e = eldersBepalen(pd); if(!e){ onbekend++; return; } if(e.soort!=="eigen"){ elders++; if(e.anderePost) anderePostN++; else anderePloegN++; } });
+  $("kpis").innerHTML =
+    kpi(Object.keys(personen).length, "personen") + kpi(pds.length, "persoondagen") + kpi(cellen.length, "blokken") +
+    kpi(anderePostN, "dagen op een andere post") + kpi(anderePloegN, "dagen op eigen post, andere ploeg") +
+    (onbekend ? '<div class="kpi warn"><b>'+onbekend+'</b><span>persoondagen zonder bekende post/ploeg (niet beoordeeld)</span></div>' : "");
+  $("toolHint").textContent = "Periode "+dagTekst(D.van)+" t/m "+dagTekst(D.tot)+" · 1 blok = 1 telling";
+  if(S.tab==="persoon") renderPersoon(cellen);
+  if(S.tab==="elders") renderElders(pds);
+  if(S.tab==="activiteit") renderActiviteit(cellen);
+}
+function kpi(n, t){ return '<div class="kpi"><b>'+n.toLocaleString("nl-NL")+'</b><span>'+t+'</span></div>'; }
+
+function pivot(cellen){
+  var rijen = {}, kol = {};
+  cellen.forEach(function(c){
+    var l = activiteitLabel(c); kol[l] = (kol[l]||0) + 1;
+    var r = rijen[c[2]] || (rijen[c[2]] = {id:c[2], totaal:0, per:{}});
+    r.totaal++; r.per[l] = (r.per[l]||0) + 1;
+  });
+  var kolommen = Object.keys(kol).sort(function(a,b){ return kol[b]-kol[a] || a.localeCompare(b,"nl"); });
+  return {rijen:Object.keys(rijen).map(function(k){ return rijen[k]; }), kolommen:kolommen, kolTot:kol};
+}
+
+function renderPersoon(cellen){
+  var pv = pivot(cellen), s = S.sortP;
+  pv.rijen.sort(function(a,b){
+    var x, y;
+    if(s.k==="naam"){ return s.dir * persNaam(a.id).localeCompare(persNaam(b.id),"nl"); }
+    if(s.k==="totaal"){ x = a.totaal; y = b.totaal; } else { x = a.per[s.k]||0; y = b.per[s.k]||0; }
+    return s.dir*(x-y) || persNaam(a.id).localeCompare(persNaam(b.id),"nl");
+  });
+  var max = {}; pv.kolommen.forEach(function(k){ max[k] = Math.max.apply(null, pv.rijen.map(function(r){ return r.per[k]||0; })); });
+  var th = function(k, t){ return '<th data-sort="'+esc(k)+'" class="'+(s.k===k?"sorted":"")+'">'+esc(t)+(s.k===k?(s.dir<0?" ▼":" ▲"):"")+'</th>'; };
+  var h = "<thead><tr>"+th("naam","Persoon")+th("totaal","Totaal")+pv.kolommen.map(function(k){ return th(k,k); }).join("")+"</tr></thead><tbody>";
+  pv.rijen.forEach(function(r){
+    h += '<tr><td class="naam" data-pers="'+esc(r.id)+'">'+esc(persNaam(r.id))+'</td><td><b>'+r.totaal+'</b></td>';
+    pv.kolommen.forEach(function(k){
+      var n = r.per[k]||0;
+      h += n ? '<td style="background:rgba(215,225,0,'+(0.08+0.4*n/max[k]).toFixed(2)+')">'+n+'</td>' : '<td class="nul">·</td>';
+    });
+    h += "</tr>";
+    if(S.open["p"+r.id]) h += '<tr class="detail"><td colspan="'+(pv.kolommen.length+2)+'">'+persoonDetail(r.id, cellen)+'</td></tr>';
+  });
+  h += '<tr class="totaal"><td>Totaal</td><td>'+cellen.length+'</td>'+pv.kolommen.map(function(k){ return "<td>"+pv.kolTot[k]+"</td>"; }).join("")+"</tr></tbody>";
+  $("tblPersoon").innerHTML = pv.rijen.length ? h : "<tbody><tr><td style='text-align:center;padding:30px;'>Geen gegevens voor deze selectie.</td></tr></tbody>";
+}
+
+function persoonDetail(id, cellen){
+  var mijn = cellen.filter(function(c){ return c[2]===id; }).sort(function(a,b){ return a[0].localeCompare(b[0]) || a[5].localeCompare(b[5]); });
+  return '<div class="lijst">' + mijn.map(function(c){
+    return "<div><b>"+dagTekst(c[0])+"</b>"+esc(BLOK_NAAM[c[5]]||c[5])+" · "+esc(activiteitLabel(c))+" <span style='color:var(--text-faint)'>"+esc(postNaam(c[1]).replace(/^Post /,""))+"</span></div>";
+  }).join("") + "</div>";
+}
+
+function renderElders(pds){
+  var per = {};
+  pds.forEach(function(pd){
+    var r = per[pd.pers] || (per[pd.pers] = {id:pd.pers, dagen:0, post:0, ploeg:0, lijst:[], onbekend:0});
+    var e = eldersBepalen(pd); r.dagen++;
+    if(!e){ r.onbekend++; return; }
+    if(e.soort==="eigen") return;
+    if(e.anderePost) r.post++; else r.ploeg++;
+    r.lijst.push({pd:pd, e:e});
+  });
+  var rijen = Object.keys(per).map(function(k){ per[k].totaal = per[k].post + per[k].ploeg; return per[k]; }).filter(function(r){ return r.totaal>0; });
+  var s = S.sortE;
+  rijen.sort(function(a,b){
+    if(s.k==="naam") return s.dir * persNaam(a.id).localeCompare(persNaam(b.id),"nl");
+    return s.dir*((a[s.k]||0)-(b[s.k]||0)) || persNaam(a.id).localeCompare(persNaam(b.id),"nl");
+  });
+  var th = function(k, t){ return '<th data-sorte="'+k+'" class="'+(s.k===k?"sorted":"")+'">'+t+(s.k===k?(s.dir<0?" ▼":" ▲"):"")+'</th>'; };
+  var h = "<thead><tr>"+th("naam","Persoon")+th("dagen","Dagen gewerkt")+th("post","Andere post")+th("ploeg","Eigen post, andere ploeg")+th("totaal","Totaal anders")+"<th>Eigen post/ploeg</th></tr></thead><tbody>";
+  rijen.forEach(function(r){
+    var p = M.pers[r.id];
+    h += '<tr><td class="naam" data-elders="'+esc(r.id)+'">'+esc(persNaam(r.id))+'</td><td>'+r.dagen+'</td><td>'+(r.post||'<span class="nul">·</span>')+'</td><td>'+(r.ploeg||'<span class="nul">·</span>')+'</td><td><b>'+r.totaal+'</b></td><td style="color:var(--text-faint)">'+esc(p?postNaam(p.post).replace(/^Post /,"")+" · "+(M.ploeg[p.ploeg]||"—"):"—")+'</td></tr>';
+    if(S.open["e"+r.id]){
+      r.lijst.sort(function(a,b){ return a.pd.datum.localeCompare(b.pd.datum); });
+      h += '<tr class="detail"><td colspan="6"><div class="lijst">'+r.lijst.map(function(x){
+        var b = x.e.soort==="beide" ? '<span class="badge beide">post + ploeg</span>' : x.e.soort==="post" ? '<span class="badge post">andere post</span>' : '<span class="badge ploeg">andere ploeg</span>';
+        return "<div><b>"+dagTekst(x.pd.datum)+"</b>"+b+" "+esc(postNaam(x.pd.post).replace(/^Post /,""))+" · "+esc(ploegNaam(x.pd.ploeg))+"</div>";
+      }).join("")+"</div></td></tr>";
+    }
+  });
+  $("tblElders").innerHTML = rijen.length ? h+"</tbody>" : "<tbody><tr><td style='text-align:center;padding:30px;'>Geen dagen op een andere post of met een andere ploeg in deze selectie.</td></tr></tbody>";
+}
+
+function renderActiviteit(cellen){
+  var tot = {}, pers = {}, kleur = {};
+  cellen.forEach(function(c){ var l = activiteitLabel(c); tot[l] = (tot[l]||0)+1; (pers[l] = pers[l]||{})[c[2]] = 1; kleur[l] = activiteitKleur(c); });
+  var labels = Object.keys(tot).sort(function(a,b){ return tot[b]-tot[a]; });
+  var max = labels.length ? tot[labels[0]] : 1;
+  $("bars").innerHTML = labels.length ? labels.map(function(l){
+    return '<div class="bar" data-type="'+esc(l)+'" title="Klik om op deze activiteit te filteren"><div class="bn">'+esc(l)+'</div><div class="bt"><i style="width:'+(100*tot[l]/max).toFixed(1)+'%;background:'+esc(kleur[l])+'"></i></div><div class="bw">'+tot[l]+" blokken · "+Object.keys(pers[l]).length+" pers.</div></div>";
+  }).join("") : "<div style='color:var(--text-faint);padding:20px;'>Geen gegevens voor deze selectie.</div>";
+}
+
+/* ---------- Excel ---------- */
+function exporteer(){
+  if(!window.XLSX){ alert("De Excel-bibliotheek is niet geladen. Controleer je internet en probeer opnieuw."); return; }
+  var cellen = gefilterd(), pv = pivot(cellen), pds = persoonDagen(cellen);
+  var blad1 = pv.rijen.sort(function(a,b){ return persNaam(a.id).localeCompare(persNaam(b.id),"nl"); }).map(function(r){
+    var o = {Persoon:persNaam(r.id), Totaal:r.totaal}; pv.kolommen.forEach(function(k){ o[k] = r.per[k]||0; }); return o; });
+  var elders = [], samen = {};
+  pds.forEach(function(pd){
+    var e = eldersBepalen(pd); var p = M.pers[pd.pers];
+    var sm = samen[pd.pers] || (samen[pd.pers] = {Persoon:persNaam(pd.pers), "Eigen post":p?postNaam(p.post):"", "Eigen ploeg":p?(M.ploeg[p.ploeg]||""):"", "Dagen gewerkt":0, "Andere post":0, "Eigen post, andere ploeg":0});
+    sm["Dagen gewerkt"]++;
+    if(!e || e.soort==="eigen") return;
+    if(e.anderePost) sm["Andere post"]++; else sm["Eigen post, andere ploeg"]++;
+    elders.push({Datum:pd.datum, Persoon:persNaam(pd.pers), Post:postNaam(pd.post), "Ploeg aan dienst":ploegNaam(pd.ploeg), Soort:e.soort==="beide"?"andere post en ploeg":e.soort==="post"?"andere post":"andere ploeg"});
+  });
+  elders.sort(function(a,b){ return a.Datum.localeCompare(b.Datum) || a.Persoon.localeCompare(b.Persoon,"nl"); });
+  var ruw = cellen.map(function(c){ return {Datum:c[0], Persoon:persNaam(c[2]), Post:postNaam(c[1]), "Ploeg aan dienst":ploegNaam(M.dagPloeg[c[0]+"|"+c[1]]), Blok:BLOK_NAAM[c[5]]||c[5], Activiteit:activiteitLabel(c)}; })
+    .sort(function(a,b){ return a.Datum.localeCompare(b.Datum) || a.Persoon.localeCompare(b.Persoon,"nl"); });
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(blad1.length?blad1:[{}]), "Per persoon");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.keys(samen).map(function(k){ return samen[k]; }).sort(function(a,b){ return a.Persoon.localeCompare(b.Persoon,"nl"); })), "Andere post of ploeg");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(elders.length?elders:[{}]), "Elders, per dag");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ruw.length?ruw:[{}]), "Alle blokken");
+  XLSX.writeFile(wb, "inzet-overzicht_"+D.van+"_tot_"+D.tot+".xlsx");
+}
+
+/* ---------- bediening ---------- */
+document.addEventListener("click", function(e){
+  var t = e.target; if(!t.closest) return;
+  var p = t.closest("[data-preset]");
+  if(p){
+    var n = new Date(), a, b;
+    if(p.dataset.preset==="maand"){ a = new Date(n.getFullYear(), n.getMonth(), 1); b = new Date(n.getFullYear(), n.getMonth()+1, 0); }
+    else if(p.dataset.preset==="vorigemaand"){ a = new Date(n.getFullYear(), n.getMonth()-1, 1); b = new Date(n.getFullYear(), n.getMonth(), 0); }
+    else if(p.dataset.preset==="kwartaal"){ var q = Math.floor(n.getMonth()/3)*3; a = new Date(n.getFullYear(), q, 1); b = new Date(n.getFullYear(), q+3, 0); }
+    else { a = new Date(n.getFullYear(), 0, 1); b = new Date(n.getFullYear(), 11, 31); }
+    $("fVan").value = iso(a); $("fTot").value = iso(b); laad(); return;
+  }
+  var tab = t.closest("#tabs button");
+  if(tab){ S.tab = tab.dataset.tab; document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("active", b===tab); });
+    ["persoon","elders","activiteit"].forEach(function(x){ $("tab-"+x).classList.toggle("hidden", x!==S.tab); }); render(); return; }
+  var sp = t.closest("[data-sort]");
+  if(sp){ var k = sp.dataset.sort; S.sortP = {k:k, dir:(S.sortP.k===k ? -S.sortP.dir : (k==="naam"?1:-1))}; render(); return; }
+  var se = t.closest("[data-sorte]");
+  if(se){ var k2 = se.dataset.sorte; S.sortE = {k:k2, dir:(S.sortE.k===k2 ? -S.sortE.dir : (k2==="naam"?1:-1))}; render(); return; }
+  var np = t.closest("[data-pers]"); if(np){ S.open["p"+np.dataset.pers] = !S.open["p"+np.dataset.pers]; render(); return; }
+  var ne = t.closest("[data-elders]"); if(ne){ S.open["e"+ne.dataset.elders] = !S.open["e"+ne.dataset.elders]; render(); return; }
+  var bt = t.closest("[data-type]"); if(bt){ $("fType").value = bt.dataset.type; S.tab = "persoon"; document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("active", b.dataset.tab==="persoon"); });
+    ["persoon","elders","activiteit"].forEach(function(x){ $("tab-"+x).classList.toggle("hidden", x!=="persoon"); }); render(); return; }
+});
+["fPost","fPloeg","fPersoon","fType","fGroep","fBriefing","fVrij"].forEach(function(id){ $(id).addEventListener("change", function(){ if(D) render(); }); });
+$("btnLaad").addEventListener("click", laad);
+$("btnExcel").addEventListener("click", exporteer);
+$("btnReset").addEventListener("click", function(){ ["fPost","fPloeg","fPersoon","fType","fGroep"].forEach(function(id){ $(id).value = ""; }); $("fBriefing").checked = false; $("fVrij").checked = false; render(); });
+
+start();
+})();
+</script>
+</body>
+</html>
