@@ -72,6 +72,14 @@
   .btn.groot{font-family:var(--font-display);font-size:16px;text-transform:uppercase;letter-spacing:0.03em;padding:11px 16px;}
   .rij-knoppen{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
 
+  /* oefenplanning: datum duidelijk anders dan de inhoud */
+  .oef-dag{background:#0c0f13;border:1px solid #3a4400;border-left:5px solid var(--lime);color:var(--lime);font-family:var(--font-display);font-weight:800;font-size:16px;letter-spacing:.02em;padding:9px 12px;border-radius:8px;margin:14px 0 2px;}
+  .oef-dag::first-letter{text-transform:uppercase;}
+  .oef-dag small{display:block;font-family:var(--font-body);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#a9b300;margin-bottom:2px;}
+  .oef-kop{font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);margin:16px 0 0;}
+  .oef-inhoud{background:#2a333e;border-color:#3a4654;}
+  .oef-inhoud strong{display:block;font-size:16px;font-weight:700;color:#fff;margin-bottom:2px;}
+  .oef-inhoud .meta{color:#b9c2cc;font-size:12.5px;}
   .groep-kop{font-family:var(--font-display);font-weight:700;font-size:13px;text-transform:uppercase;color:var(--lime);margin:12px 0 4px;}
   .indeling-rij{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;}
   .indeling-rij .f{color:var(--text-muted);font-size:12px;font-weight:600;text-transform:uppercase;}
@@ -659,10 +667,10 @@
     // --- oefeningen: geselecteerde dienst en de volgende twee geplande oefendata
     var oef = D.oef.data;
     var komende=D.komendeOef, groepen=komendeOefenGroepen(komende.data);
-    var oefHtml='<div class="groep-kop">Geselecteerde dienst · '+esc(oefenDatumLabel(sleutel(state.datum)))+'</div>'+foutBlok(D.oef);
-    if(D.oef.ok) oefHtml+=oef.length?oef.map(function(o){return '<div class="regel">'+oefenInhoud(o,false)+'</div>';}).join(""):'<div class="leeg">Geen oefening gepland voor deze dienst.</div>';
-    oefHtml+='<div class="groep-kop" style="margin-top:16px">Komende oefendiensten</div>'+foutBlok(komende);
-    if(komende.ok) oefHtml+=groepen.length?groepen.map(function(g){return '<div class="eyebrow">'+esc(oefenDatumLabel(g.datum))+'</div>'+g.oefeningen.map(function(o){return '<div class="regel">'+oefenInhoud(o,true)+'</div>';}).join("");}).join(""):'<div class="leeg">Geen volgende oefeningen gepland voor deze post.</div>';
+    var oefHtml='<div class="oef-dag"><small>Geselecteerde dienst</small>'+esc(oefenDatumLabel(sleutel(state.datum)))+'</div>'+foutBlok(D.oef);
+    if(D.oef.ok) oefHtml+=oef.length?oef.map(function(o){return '<div class="regel oef-inhoud">'+oefenInhoud(o,false)+'</div>';}).join(""):'<div class="leeg">Geen oefening gepland voor deze dienst.</div>';
+    oefHtml+='<div class="oef-kop">Komende oefendiensten</div>'+foutBlok(komende);
+    if(komende.ok) oefHtml+=groepen.length?groepen.map(function(g){return '<div class="oef-dag">'+esc(oefenDatumLabel(g.datum))+'</div>'+g.oefeningen.map(function(o){return '<div class="regel oef-inhoud">'+oefenInhoud(o,true)+'</div>';}).join("");}).join(""):'<div class="leeg">Geen volgende oefeningen gepland voor deze post.</div>';
     html += sectie("oefening","Oefenplanning",oef.length,false,oefHtml+'<a class="link" href="./oefeningen.html">Naar Oefenplanning ›</a>',true);
 
     // --- verkeer en afsluitingen + agenda
