@@ -483,6 +483,10 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
 .pl-dot.leeg{background:transparent;border:1px solid var(--text-faint);}
 .pl-chip .pl-n{font-weight:700;font-size:12px;}
 .pl-pop{flex-basis:100%;position:relative;}
+.pl-meld .pl-rechts{margin-left:auto;display:flex;gap:8px;}
+.pl-pop-in #exportForm .field{margin-bottom:12px;}
+.pl-pop-in #exportForm .fieldrow{display:flex;gap:12px;}
+.pl-pop-in #exportForm .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;}
 .pl-pop-in{position:absolute;top:0;left:0;z-index:60;width:min(600px,94vw);max-height:62vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);}
 .pl-pop-in .mededelingen-paneel,.pl-pop-in .field{margin-bottom:0;border:none;padding:0;background:none;}
 .pl-chip.pl-werk{padding:8px 14px;font-size:14px;border-width:2px;}
@@ -556,11 +560,11 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
     <span class="save-status" id="saveStatus"></span>
     <select class="postselect hidden" id="rolSelect" title="Bekijk als rol (alleen zichtbaar voor Beheer) — laat zien wat een andere rol te zien krijgt."></select>
     <span class="user-chip" id="userChip"></span>
+    <button type="button" id="btnPrint" hidden aria-hidden="true" tabindex="-1"></button>
+    <button type="button" id="btnExport" hidden aria-hidden="true" tabindex="-1"></button>
     <div class="hdr-menu-wrap">
       <button class="btn ghost" id="btnMenu" aria-haspopup="true" aria-expanded="false">☰ Menu</button>
       <div class="hdr-menu hidden" id="hdrMenu" role="menu">
-        <button class="menu-item" id="btnPrint">🖨 Printen</button>
-        <button class="menu-item" id="btnExport">⬇ Exporteren</button>
         <button class="menu-item hidden" id="mnuPersoneel" data-menu-tab="personeel">👥 Personeel</button>
         <button class="menu-item hidden" id="mnuLog" data-menu-tab="log">📜 Log</button>
         <button class="menu-item hidden" id="btnOnline" title="Wie is er nu online (alleen zichtbaar voor beheer en pco)">🟢 Online —</button>
@@ -3608,14 +3612,11 @@ async function verzamelRijenPeriode(vanStr, totStr, posten){
   }
   return alle;
 }
-function openExportModal(){
+function exportFormHtml(inPopup){
   const vandaag = fmtKey(State.currentDate);
   const personenOpties = State.personen.slice().sort((a,b)=>a.naam.localeCompare(b.naam,'nl'))
     .map(p=>`<option value="${p.id}">${esc(p.naam)} — ${esc(postNaam(p.postId))}</option>`).join('');
-  const box = document.getElementById('modalBox');
-  box.innerHTML = `
-    <div class="modal-head"><h3>Exporteren naar Excel</h3><button class="modal-close" data-close="modal">✕</button></div>
-    <form id="exportForm">
+  return `<form id="exportForm">
       <div class="field"><label>Wat wil je exporteren?</label>
         <select name="soort" id="exportSoort">
           <option value="dagstaat_scherm">Dagstaat van deze dag — zoals op het scherm (deze post, deze datum)</option>
@@ -3638,29 +3639,37 @@ function openExportModal(){
       <div class="hint">Het bestand (.xlsx) wordt direct gedownload, klaar om te openen in Excel.</div>
       <div class="hint" id="exportDagstaatHint">Dit exporteert de dagstaat van <strong>${esc(postNaam(State.currentPost))}</strong>, <strong>${vandaag}</strong> — precies zoals die er nu op het scherm uitziet (zonder de agenda-gegevens).</div>
       <div class="modal-actions">
-        <button type="button" class="btn ghost" data-close="modal">Annuleren</button>
+        <button type="button" class="btn ghost" ${inPopup?'data-pl-pop="export"':'data-close="modal"'}>Annuleren</button>
         <button type="submit" class="btn primary">Exporteren</button>
       </div>
     </form>`;
-  document.getElementById('modalOverlay').classList.remove('hidden');
-  const soortSel = document.getElementById('exportSoort');
-  soortSel.addEventListener('change', ()=>{
-    document.getElementById('exportPersoonField').style.display = soortSel.value==='naam' ? 'block' : 'none';
-    document.getElementById('exportAllePostenField').style.display = (soortSel.value==='naam'||soortSel.value==='dagstaat_scherm') ? 'none' : 'block';
-    document.getElementById('exportDagstaatHint').style.display = soortSel.value==='dagstaat_scherm' ? 'block' : 'none';
-    const periodeVelden = document.getElementById('exportPeriodeVelden');
-    if(periodeVelden) periodeVelden.style.display = (soortSel.value==='personeel'||soortSel.value==='dagstaat_scherm') ? 'none' : 'flex';
-  });
-  document.getElementById('exportForm').addEventListener('submit', async e=>{
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const soort = fd.get('soort'), van = fd.get('van'), tot = fd.get('tot');
-    const allePosten = fd.get('allePosten')==='on', persoonId = fd.get('persoonId');
-    if(soort!=='personeel' && soort!=='dagstaat_scherm' && parseKey(van) > parseKey(tot)){ alert('De startdatum moet voor de einddatum liggen.'); return; }
-    closeModal();
-    await uitvoerenExport(soort, van, tot, allePosten, persoonId);
-  });
 }
+function openExportModal(){
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<div class="modal-head"><h3>Exporteren naar Excel</h3><button class="modal-close" data-close="modal">✕</button></div>` + exportFormHtml(false);
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+// Het exportformulier staat zowel in het venster als in de balk boven het rooster; de bediening hangt aan het document.
+document.addEventListener('change', e=>{
+  if(!e.target || e.target.id!=='exportSoort') return;
+  const v = e.target.value;
+  const set=(id,disp)=>{ const el=document.getElementById(id); if(el) el.style.display=disp; };
+  set('exportPersoonField', v==='naam' ? 'block' : 'none');
+  set('exportAllePostenField', (v==='naam'||v==='dagstaat_scherm') ? 'none' : 'block');
+  set('exportDagstaatHint', v==='dagstaat_scherm' ? 'block' : 'none');
+  set('exportPeriodeVelden', (v==='personeel'||v==='dagstaat_scherm') ? 'none' : 'flex');
+});
+document.addEventListener('submit', async e=>{
+  if(!e.target || e.target.id!=='exportForm') return;
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const soort = fd.get('soort'), van = fd.get('van'), tot = fd.get('tot');
+  const allePosten = fd.get('allePosten')==='on', persoonId = fd.get('persoonId');
+  if(soort!=='personeel' && soort!=='dagstaat_scherm' && parseKey(van) > parseKey(tot)){ alert('De startdatum moet voor de einddatum liggen.'); return; }
+  const inPopup = !!e.target.closest('#plPopIn');
+  if(inPopup){ State.plPop = null; renderPlanning(); } else closeModal();
+  await uitvoerenExport(soort, van, tot, allePosten, persoonId);
+});
 async function uitvoerenExport(soort, vanStr, totStr, allePosten, persoonId){
   if(soort==='dagstaat_scherm'){
     const ok = exporteerDagstaatAlsExcel();
@@ -3816,6 +3825,7 @@ function plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, e
   if(aantalAfw) chips += chip('afw','Afwezig',aantalAfw,true);
   if(aantalElders) chips += chip('elders','Elders ingezet',aantalElders,true);
   if(extraRowHtml) chips += `<button type="button" class="pl-chip ${open==='extra'?'open':''}" data-pl-pop="extra">＋ Extra persoon</button>`;
+  chips += `<span class="pl-rechts"><button type="button" class="pl-chip" data-pl-print title="Dagstaat afdrukken">🖨 Printen</button><button type="button" class="pl-chip ${open==='export'?'open':''}" data-pl-pop="export" title="Exporteren naar Excel">⬇ Exporteren</button></span>`;
   let inhoud = '';
   if(open==='oef') inhoud = plOefPopHtml(postId, dagData);
   else if(open==='mc') inhoud = plMcPopHtml(postId, dagData);
@@ -3825,6 +3835,7 @@ function plMeldingenBalk(postId, dagData, bijzHtml, afwezigenHtml, eldersHtml, e
   else if(open==='afw') inhoud = afwezigenHtml;
   else if(open==='elders') inhoud = eldersHtml;
   else if(open==='extra') inhoud = extraRowHtml;
+  else if(open==='export') inhoud = '<div class="pl-bar-kop"><b>Exporteren naar Excel</b></div>' + exportFormHtml(true);
   const pop = inhoud ? `<div class="pl-pop"><div class="pl-pop-in" id="plPopIn"><div style="display:flex;justify-content:flex-end;margin:-4px -6px 4px 0;"><button type="button" class="pl-zij-toggle" data-pl-pop="${open}" title="Sluiten">✕</button></div>${inhoud}</div></div>` : '';
   return `<div class="pl-meld">${chips}${pop}</div>`;
 }
@@ -8623,6 +8634,7 @@ function plExterneMatrix(txt){
   try{ State.plZijDicht = localStorage.getItem('dagstaat-pl-zij-dicht')==='1'; }catch(e){}
   document.addEventListener('click', e=>{
     const t=e.target; if(!t.closest) return;
+    if(t.closest('[data-pl-print]')){ document.getElementById('btnPrint').click(); return; }
     const chip=t.closest('[data-pl-pop]');
     if(chip){ const k=chip.dataset.plPop; State.plPop = (State.plPop===k) ? null : k; renderPlanning(); return; }
     if(State.plPop && !t.closest('#plPopIn') && !t.closest('.modal-overlay') && !t.closest('.pl-meld')){ State.plPop=null; renderPlanning(); return; }
