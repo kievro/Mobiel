@@ -52,7 +52,7 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), select:focus:
 .hdr-menu.hidden{display:none;}
 .hdr-menu .menu-item{background:none;border:none;color:var(--text);text-align:left;padding:9px 12px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
 .hdr-menu .menu-item:hover{background:var(--surface-3);}
-.hdr-menu .menu-item.hidden{display:none;}
+.hdr-menu .menu-item.hidden{display:none !important;}
 .hdr-menu .menu-voet{border-top:1px solid var(--border-soft);margin-top:4px;padding:8px 12px 4px;font-size:11px;color:var(--text-faint);}
 #btnMenu.actief-tab{border-color:var(--red);color:var(--text);}
 nav.tabs button.in-menu{display:none;}
@@ -567,6 +567,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
       <div class="hdr-menu hidden" id="hdrMenu" role="menu">
         <button class="menu-item hidden" id="mnuPersoneel" data-menu-tab="personeel">👥 Personeel</button>
         <button class="menu-item hidden" id="mnuLog" data-menu-tab="log">📜 Log</button>
+        <a class="menu-item hidden" id="mnuInzet" href="./inzet-overzicht.html" style="text-decoration:none;display:block;">📊 Inzet-overzicht</a>
         <button class="menu-item hidden" id="btnOnline" title="Wie is er nu online (alleen zichtbaar voor beheer en pco)">🟢 Online —</button>
         <button class="menu-item hidden" id="btnLogins" title="Wie heeft wanneer ingelogd of een account geactiveerd (alleen zichtbaar voor beheer en pco)">🔑 Logins</button>
         <button class="menu-item" id="btnSettings">⚙ Instellingen</button>
@@ -3074,6 +3075,7 @@ function pasRolToe(){
     btn.classList.toggle('hidden', !toegang.tabs.includes(btn.dataset.tab));
   });
   document.getElementById('btnSettings').classList.toggle('hidden', !toegang.instellingen);
+  { const mi=document.getElementById('mnuInzet'); if(mi) mi.classList.toggle('hidden', !['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk)); }
   ['personeel','log'].forEach(t=>{ const m=document.getElementById(t==='personeel'?'mnuPersoneel':'mnuLog'); if(m) m.classList.toggle('hidden', !toegang.tabs.includes(t)); });
   const magBeheerGebruikers = State.rolWerkelijk==='beheer' || State.rolWerkelijk==='pco';
   document.getElementById('btnGebruikers').classList.toggle('hidden', !magBeheerGebruikers);
