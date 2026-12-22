@@ -84,6 +84,11 @@
 <div id="toegangsScherm" style="min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px;">
   <div class="brand" style="text-align:center;">BRANDWEER MOBIEL<small>Brandweer VGGM</small></div>
   <div id="loginNaamStap">
+    <div id="msLoginBlok" class="hidden" style="text-align:center;margin-bottom:16px;">
+      <button type="button" id="btnMicrosoft" style="font-family:var(--font-display);font-weight:700;background:#fff;color:#1b1b1b;border:none;border-radius:6px;padding:11px 22px;font-size:15px;cursor:pointer;">Inloggen met Microsoft</button>
+      <div id="msFout" style="color:var(--red);font-size:13px;min-height:16px;margin-top:8px;max-width:260px;"></div>
+      <div style="color:var(--text-muted);font-size:12px;margin-top:6px;">of kies hieronder je naam en gebruik je pincode</div>
+    </div>
     <p style="color:var(--text-muted);font-size:14px;margin:0 0 10px;text-align:center;">Wie ben jij?</p>
     <input type="text" id="naamZoek" placeholder="Typ je naam…" autofocus style="width:260px;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 16px;font-size:15px;box-sizing:border-box;">
     <div id="naamLijst" style="max-height:240px;overflow-y:auto;margin-top:10px;width:260px;"></div>
@@ -357,10 +362,51 @@
     document.getElementById("pinInvoer").focus();
   }
 
+  // ---------- Inloggen met Microsoft (Entra) ----------
+  // Zet op true zodra Azure in Supabase (Authentication > Providers) is ingesteld; tot die tijd blijft de knop verborgen.
+  var MICROSOFT_LOGIN = false;
+  var MS_VLAG = "ms-login-bezig";
+  function msFoutTekstUitUrl(){
+    var q = (location.search||"") + "&" + (location.hash||"").replace(/^#/, "");
+    if(!/error/i.test(q)) return "";
+    try{ history.replaceState(null, "", location.pathname); }catch(e){}
+    return "Geen toegang: dit Microsoft-account hoort niet bij een actieve medewerker in Brandweer Mobiel. Neem contact op met beheer.";
+  }
+  async function msAfronden(){
+    // Na terugkeer van Microsoft: wie is dit? Het inlogbewijs bevat persoon_id (gezet door de database).
+    var { data: persoon, error } = await supa.rpc("mijn_persoon");
+    if(error || !persoon || !persoon.id){
+      try{ await supa.auth.signOut(); }catch(e){}
+      document.getElementById("msFout").textContent = "Geen toegang: dit Microsoft-account hoort niet bij een actieve medewerker. Neem contact op met beheer.";
+      return false;
+    }
+    var { data: sessieData } = await supa.auth.getSession();
+    if(sessieData && sessieData.session) DAG_KEY_HEADERS.Authorization = "Bearer " + sessieData.session.access_token;
+    try{ localStorage.setItem(INGELOGD_KEY, persoon.id); }catch(e){}
+    loginState.gekozenId = persoon.id;
+    document.getElementById("ingelogdAls").textContent = "Welkom, " + persoon.naam;
+    try{ await supa.rpc("log_microsoft_login", {p_app: "hub"}); }catch(e){}
+    startApp();
+    return true;
+  }
+  document.getElementById("btnMicrosoft").addEventListener("click", async function(){
+    document.getElementById("msFout").textContent = "";
+    try{ sessionStorage.setItem(MS_VLAG, "1"); }catch(e){}
+    var { error } = await supa.auth.signInWithOAuth({ provider: "azure", options: { scopes: "email", redirectTo: location.origin + location.pathname } });
+    if(error){ try{ sessionStorage.removeItem(MS_VLAG); }catch(e){} document.getElementById("msFout").textContent = "Microsoft-inlog is nog niet beschikbaar."; }
+  });
+
   async function initLogin(){
     try{
       var alreadyId = null;
       try{ alreadyId = localStorage.getItem(INGELOGD_KEY); }catch(e){}
+      if(MICROSOFT_LOGIN){
+        document.getElementById("msLoginBlok").classList.remove("hidden");
+        var msFout = msFoutTekstUitUrl();
+        var terug = false; try{ terug = sessionStorage.getItem(MS_VLAG)==="1"; sessionStorage.removeItem(MS_VLAG); }catch(e){}
+        if(msFout){ document.getElementById("msFout").textContent = msFout; }
+        else if(terug){ if(await msAfronden()) return; }
+      }
 
       var personenRes = await sbSelect("personen?select=id,naam");
       loginState.personen = (personenRes||[]).slice().sort(function(a,b){ return a.naam.localeCompare(b.naam); });
