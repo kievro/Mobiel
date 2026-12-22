@@ -74,7 +74,7 @@ tr.detail td{text-align:left;background:var(--bg);white-space:normal;padding:10p
 <div id="app" class="hidden">
   <header class="top">
     <h1>Inzet-overzicht</h1><small id="wieIsDit"></small>
-    <a href="./webindex.html">← Terug naar het menu</a>
+    <a href="./dagstaat-web.html">← Terug naar de Dagstaat</a>
   </header>
 
   <div class="filters">
@@ -156,7 +156,7 @@ async function laad(){
   $("btnLaad").disabled = false; $("btnLaad").textContent = "Ophalen";
   if(r.error){
     var m = String(r.error.message||"");
-    if(/geen toegang/i.test(m) || r.error.code==="42501") toonMelding("Dit overzicht is alleen voor beheer, pco en bevelvoerder.<br><br><a href='./webindex.html'>← Terug naar het menu</a>");
+    if(/geen toegang/i.test(m) || r.error.code==="42501") toonMelding("Dit overzicht is alleen voor beheer, pco en bevelvoerder.<br><br><a href='./dagstaat-web.html'>← Terug naar de Dagstaat</a>");
     else if(/PGRST202|42883|does not exist|schema cache/i.test(m+" "+(r.error.code||""))) toonMelding("Het overzicht is nog niet klaargezet in de database. Laat beheer het script <b>12-inzet-overzicht.sql</b> draaien.");
     else if($("app").classList.contains("hidden")) toonMelding("Ophalen mislukt: "+esc(m));
     else alert("Ophalen mislukt: "+m);
