@@ -57,6 +57,10 @@
   .oef .thema{font-weight:700;font-size:14px;}
   .oef .thema .code{font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-right:6px;}
   .oef .onderwerp{font-size:14px;margin-top:2px;}
+  .oef .doclinks{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
+  .oef .doclink{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid #3a4654;color:inherit;text-decoration:none;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
+  .oef .doclink:hover{border-color:#D7E100;}
+  .oef .duikbadge{font-size:11px;padding:1px 8px;border-radius:999px;background:#12374a;color:#9fd8f0;white-space:nowrap;}
   .oef .extra{font-size:12px;color:var(--text-muted);margin-top:3px;}
   .oef .extra i{font-style:normal;color:var(--amber);}
   .oef .acties{display:flex;gap:6px;}
@@ -195,6 +199,14 @@
             f:{ periode:"12m", jaarplan:true, zondag:true, spiegel:true, van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
   // ---------- helpers ----------
+  function linksVan(bijl){ return (bijl||[]).filter(function(b){return b&&b.type==="link"&&/^https:\/\/[^\s]+$/i.test(b.url||"");}); }
+  function documentenHtml(e){
+    var bron=e.soort==="ploeg"?e.raw:(e.raw.oefening_id?S.oef.filter(function(x){return x.id===e.raw.oefening_id;})[0]:null);
+    var h=bron?linksVan(bron.bijlagen).map(function(b){return '<a class="doclink" href="'+esc(b.url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(b.url)+'">\ud83d\udcce '+esc(b.naam||"Document")+'</a>';}).join(""):"";
+    if(e.soort==="ploeg" && S.duik.some(function(d){return d.oefening_id===e.id;})) h+='<span class="duikbadge">\ud83e\udd3f duik</span>';
+    if(e.soort==="duik" && bron) h='<span class="duikbadge">\u2194 '+esc(bron.thema||"oefening")+(bron.welke_oefening?" \u2014 "+esc(bron.welke_oefening):"")+'</span>'+h;
+    return h?'<div class="doclinks">'+h+'</div>':"";
+  }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
   function pad(n){ return n<10?"0"+n:""+n; }
   function sleutelVan(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
@@ -452,6 +464,7 @@
       +'<div class="wie">'+pl+(e.uitgevoerd?'<span class="badge pl">uitgevoerd</span>':"")+'</div>'
       +'<div><div class="thema">'+(e.code?'<span class="code">'+esc(e.code)+'</span>':"")+esc(e.soort==="duik"?"Duikoefening":e.themaNaam)+'</div>'
       +(e.onderwerp?'<div class="onderwerp">'+esc(e.onderwerp)+'</div>':"")
+      +documentenHtml(e)
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
       +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-kopieer="'+esc(e.soort+":"+e.id)+'">Kopiëren</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
