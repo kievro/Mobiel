@@ -49,6 +49,8 @@
   .bijzonderheden-box .eyebrow{margin:0 0 3px;color:#FF8A80;}
   .bijzonderheden-box .txt{font-size:13px;font-weight:400;line-height:1.4;white-space:pre-wrap;}
   .footer-note{font-size:11px;color:var(--text-muted);text-align:center;margin-top:6px;}
+.oef-docs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+  .oef-doc{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--border,#2E3843);color:inherit;text-decoration:none;}
 </style>
 <!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
 <script>
@@ -228,7 +230,7 @@
       var alleOefeningen = (oefRes||[]).map(function(r){
         return { id:r.id, datum:r.datum, postId:r.post_id, ploegId:r.ploeg_id, thema:r.thema,
           welkeOefening:r.welke_oefening, blokken:r.blokken||[], oefenleiders:r.oefenleiders||[],
-          bijzonderheden:r.bijzonderheden };
+          bijzonderheden:r.bijzonderheden, bijlagen:r.bijlagen||[] };
       });
 
       if(document.getElementById("postFilter").dataset.built!=="1"){
@@ -273,6 +275,7 @@
               + '<h2>'+(ploeg?'<span class="ploeg-badge">'+escapeHtml(ploeg.naam)+'</span>':'')+(!postId?'<span class="post-badge">'+escapeHtml(POST_NAMEN[o.postId]||o.postId)+'</span>':'')+'</h2>'
               + (o.thema ? '<div class="eyebrow">'+escapeHtml(o.thema)+'</div>' : '')
               + (o.welkeOefening ? '<div class="oef-tekst">'+escapeHtml(o.welkeOefening)+'</div>' : '')
+              + (function(){ var l=(o.bijlagen||[]).filter(function(b){return b&&b.type==='link'&&/^https:\/\/[^\s]+$/i.test(b.url||'');}); return l.length?'<div class="oef-docs">'+l.map(function(b){return '<a class="oef-doc" href="'+escapeHtml(b.url)+'" target="_blank" rel="noopener noreferrer">\ud83d\udcce '+escapeHtml(b.naam||'Document')+'</a>';}).join('')+'</div>':''; })()
               + (blokjes ? '<div>'+blokjes+'</div>' : '')
               + (leiders ? '<div class="oef-leiders">Oefenleiding: '+escapeHtml(leiders)+'</div>' : '')
               + (o.bijzonderheden ? '<div class="bijzonderheden-box"><div class="eyebrow">Bijzonderheden</div><div class="txt">'+escapeHtml(o.bijzonderheden)+'</div></div>' : '')
