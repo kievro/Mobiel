@@ -248,6 +248,18 @@ select.add-select{background:var(--surface-2);border:1px dashed var(--border);co
 .oef-agendabadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:#2a333e;color:#c9d1d9;white-space:nowrap;}
 .oef-agendabadge.ok{background:#16351f;color:#8fdc9f;}
 .oef-agendabadge.fout{background:#4a1d1d;color:#ffb3b3;}
+.oef-agendabadge.wacht{background:#3b3216;color:#f0d78c;}
+.oef-agendabadge.uit{background:#22272e;color:#8b949e;}
+.ag-regel{font-size:12px;margin:2px 0;}.ag-regel.ok{color:#8fdc9f;}.ag-regel.wacht{color:#f0d78c;}.ag-regel.fout{color:#ffb3b3;}.ag-regel.uit{color:var(--text-faint);}
+.sys-kaart{border:1px solid var(--border-soft);border-left:4px solid #8b949e;border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--surface-2);}
+.sys-kaart.ok{border-left-color:#3fb950;}.sys-kaart.let_op{border-left-color:#e3a008;}.sys-kaart.fout{border-left-color:#f85149;}.sys-kaart.onbekend{border-left-color:#8b949e;}
+.sys-kop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}.sys-naam{font-weight:700;font-size:13px;}
+.sys-pil{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:#2a333e;color:#c9d1d9;}
+.sys-pil.ok{background:#16351f;color:#8fdc9f;}.sys-pil.let_op{background:#3b3216;color:#f0d78c;}.sys-pil.fout{background:#4a1d1d;color:#ffb3b3;}
+.sys-regel{font-size:12px;color:var(--text-dim);margin-top:3px;}.sys-regel b{color:var(--text);font-weight:600;}
+.sys-groep{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);margin:14px 0 6px;}
+table.ag-tab{width:100%;border-collapse:collapse;font-size:12px;}table.ag-tab th,table.ag-tab td{border-bottom:1px solid var(--border-soft);padding:5px 6px;text-align:left;vertical-align:top;}
+.ag-res.gelukt{color:#8fdc9f;}.ag-res.mislukt{color:#ffb3b3;}.ag-res.geannuleerd,.ag-res.wacht{color:var(--text-faint);}
 .agenda-blok{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:8px;}
 .oef-duikbadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:#12374a;color:#9fd8f0;white-space:nowrap;}
 .ovd-wrap{max-width:900px;margin:0 auto;}
@@ -724,6 +736,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
       <div class="stab-groep"><span class="stab-kop">Koppelingen &amp; data</span>
         <button data-stab="koppeling">Koppeling C-Quential</button>
         <button data-stab="agenda">Kazerneagenda (Outlook)</button>
+        <button data-stab="systeemstatus">Systeemstatus</button>
         <button data-stab="weekbericht">Weekbericht</button>
         <button data-stab="data">Data</button>
         <button data-stab="exporteren">Exporteren</button>
@@ -5017,7 +5030,7 @@ async function laadAgendaStatus(){
   try{
     let alles=[];
     for(let van=0; van<20000; van+=1000){
-      const r = await supa.from('oefening_agenda_koppeling').select('oefening_id,post_id,status,laatste_fout,laatste_sync').order('oefening_id').range(van,van+999);
+      const r = await supa.from('oefening_agenda_koppeling').select('oefening_id,post_id,status,gewenst,gewenste_hash,laatste_hash,laatste_fout,laatste_sync').order('oefening_id').range(van,van+999);
       if(r.error) throw r.error;
       alles = alles.concat(r.data||[]);
       if(!r.data || r.data.length<1000) break;
@@ -5030,6 +5043,10 @@ async function laadAgendaStatus(){
 }
 function agendaBadgeHtml(o){
   if(!State.agendaKolommen) return '';
+  if(typeof odAgendaBadgeHtml==='function'){
+    if(State.agendaStatus===undefined) return '';                       // nog niet geladen: liever niets dan een gok
+    return odAgendaBadgeHtml(o, State.agendaStatus.filter(k=>k.oefening_id===o.id), !!State.agendaActief, postNaam, esc);
+  }
   const ks=(State.agendaStatus||[]).filter(k=>k.oefening_id===o.id);
   if(!ks.length){ return o.agendaPubliceren?`<span class="oef-agendabadge" title="Wordt aan de kazerneagenda toegevoegd zodra de publicatie actief is">📅 ⏳</span>`:''; }
   const fout=ks.find(k=>k.status==='fout');
@@ -5198,6 +5215,7 @@ function openOefeningModal(existingId){
       ${State.agendaKolommen ? `
       <div class="field agenda-blok"><label>Kazerneagenda (Outlook)</label>
         <label style="display:flex;gap:8px;align-items:center;margin:4px 0;"><input type="checkbox" name="agendaPubliceren" ${(!existing||existing.agendaPubliceren)?'checked':''}> Toevoegen aan kazerneagenda</label>
+        ${(existing && typeof odAgendaStatusRegelsHtml==='function' && State.agendaStatus!==undefined)?`<div class="ag-status">${odAgendaStatusRegelsHtml(existing, State.agendaStatus.filter(k=>k.oefening_id===existing.id), !!State.agendaActief, postNaam, esc)}</div>`:''}
         <div class="fieldrow">
           <div class="field"><label>Begintijd (optioneel)</label><select name="startTijd">${kwartierOpties(existing?(existing.startTijd||''):'')}</select></div>
           <div class="field"><label>Eindtijd (optioneel)</label><select name="eindTijd">${kwartierOpties(existing?(existing.eindTijd||''):'')}</select></div>
@@ -7016,6 +7034,13 @@ async function renderAgendaInstellingen(panel){
         ${ploegen.map(pl=>catRij(pl.id,'Ploeg '+pl.naam+' — '+postNaam(pl.postId),'')).join('')}
         ${beheer?'<button class="btn primary" id="agCatOpslaan">Categorieën opslaan</button>':''}
       </div>
+      ${mag?`<div class="post-block"><div class="eyebrow" style="margin-top:0;">Afwijkingen tussen oefenplanning en Outlook</div>
+        <p style="font-size:13px;color:var(--text-dim);margin-top:0;">Vergelijkt de oefenplanning met wat de Outlook-import van de posten teruggeeft. De import kijkt maar 10 dagen vooruit, dus alleen de komende dagen worden gecontroleerd. Er wordt niets hersteld zonder dat jij het bevestigt.</p>
+        <button class="btn" id="agAfwKnop">Controleren</button><div id="agAfwUit" style="margin-top:10px;"></div></div>
+      <div class="post-block"><div class="eyebrow" style="margin-top:0;">Synchronisatiehistorie</div>
+        <div class="inline-add" style="margin:0 0 8px;"><select id="agHistDagen"><option value="7">Laatste 7 dagen</option><option value="30" selected>Laatste 30 dagen</option><option value="90">Laatste 90 dagen</option><option value="365">Laatste jaar</option></select>
+          <label style="display:flex;gap:6px;align-items:center;font-size:12px;"><input type="checkbox" id="agHistAlles" style="width:auto;"> ook "geen wijziging nodig"</label>
+          <button class="btn" id="agHistKnop">Tonen</button></div><div id="agHistUit"></div></div>`:''}
       ${beheer?`<div class="post-block"><div class="eyebrow" style="margin-top:0;">Bestaande oefeningen</div>
         <p style="font-size:13px;color:var(--text-dim);">Bestaande oefeningen hebben het vinkje uit. Met deze knop zet je het vinkje aan bij alle toekomstige oefeningen van de drie posten. Ze komen dan in de wachtrij (en pas bij Outlook zodra publiceren actief is).</p>
         <button class="btn" id="agAllesAan">Vinkje aanzetten bij alle toekomstige oefeningen</button></div>`:''}`;
@@ -7030,6 +7055,8 @@ async function renderAgendaInstellingen(panel){
       klaar();
     });
     if(q('agVernieuw')) q('agVernieuw').addEventListener('click', klaar);
+    if(q('agAfwKnop')) q('agAfwKnop').addEventListener('click', ()=>agToonAfwijkingen(q('agAfwUit')));
+    if(q('agHistKnop')) q('agHistKnop').addEventListener('click', ()=>agToonHistorie(q('agHistUit')));
     if(q('agCatOpslaan')) q('agCatOpslaan').addEventListener('click', async ()=>{
       for(const inp of panel.querySelectorAll('[data-agcat]')){
         const nieuw=inp.value.trim(), oud=(cat[inp.dataset.agcat]||'');
@@ -7049,6 +7076,115 @@ async function renderAgendaInstellingen(panel){
   }catch(e){
     panel.innerHTML = '<div class="koppel-box"><p style="font-size:13px;">De kazerneagenda-instellingen konden niet worden geladen: '+esc(e.message||String(e))+'</p></div>';
   }
+}
+/* ---------- Outlook: afwijkingen, historie en systeemstatus ---------- */
+const AG_TYPE_NL = {ontbreekt:'Ontbreekt in Outlook', tijd:'Datum of tijd wijkt af', onderwerp:'Onderwerp wijkt af', dubbel:'Dubbel in Outlook', wees:'Afspraak zonder oefening', fout:'Synchronisatiefout'};
+const AG_HERSTEL_TEKST = {ontbreekt:'Opnieuw aanmaken in Outlook', tijd:'Outlook bijwerken', onderwerp:'Outlook bijwerken', fout:'Opnieuw proberen'};
+const AG_HERSTEL_VRAAG = {
+  ontbreekt:'Deze afspraak staat niet meer in Outlook. Als iemand hem bewust heeft verwijderd, maakt dit hem opnieuw aan.\n\nWeet je zeker dat je hem opnieuw wilt aanmaken?',
+  tijd:'De afspraak in Outlook wijkt af van de oefenplanning. De oefenplanning is leidend: Outlook wordt bijgewerkt naar de planning.\n\nDoorgaan?',
+  onderwerp:'Het onderwerp in Outlook wijkt af van de oefenplanning. De oefenplanning is leidend: Outlook wordt bijgewerkt naar de planning.\n\nDoorgaan?',
+  fout:'Alle mislukte opdrachten opnieuw proberen?'};
+function agTijd(t){ return t ? new Date(t).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'; }
+function agDatum(d){ return d ? new Date(d+'T00:00:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'}) : '—'; }
+function agLeeftijd(min){
+  if(min===null || min===undefined) return '—';
+  if(min<1) return 'zojuist';
+  if(min<90) return min+' min geleden';
+  if(min<48*60) return Math.round(min/60)+' uur geleden';
+  return Math.round(min/1440)+' dagen geleden';
+}
+async function agToonAfwijkingen(el){
+  el.innerHTML = '<div class="empty-hint">Controleren…</div>';
+  const r = await supa.rpc('agenda_afwijkingen');
+  if(r.error){ el.innerHTML = `<div class="hint">Kon de afwijkingen niet ophalen: ${esc(r.error.message)}. Draai zo nodig <code>sql-systeemstatus/1-outlook-status-historie-afwijkingen.sql</code>.</div>`; return; }
+  const d = r.data||{}, lijst = d.afwijkingen||[], open = lijst.filter(x=>!x.genegeerd), gen = lijst.filter(x=>x.genegeerd);
+  const imp = Object.keys(d.import||{}).sort().map(p=>{ const i=d.import[p]; return `${esc(postNaam(p))}: ${i.laatste_ok?agTijd(i.laatste_ok):'geen geslaagde import'}${i.bruikbaar?'':' <strong style="color:var(--amber);">⚠ te oud om te vergelijken</strong>'}`; }).join(' · ');
+  const mag = ['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk);
+  const rij = x=>{
+    const knop = mag && AG_HERSTEL_TEKST[x.type] && x.oefening_bestaat ? `<button class="btn small" data-agherstel="${esc(x.type)}|${esc(x.oefening_id)}|${esc(x.post_id)}">${esc(AG_HERSTEL_TEKST[x.type])}</button>` : '';
+    const neg = mag && !x.genegeerd && x.type!=='fout' ? `<button class="btn small ghost" data-agnegeer="${esc(x.type)}|${esc(x.oefening_id)}|${esc(x.post_id)}">Negeren</button>` : '';
+    const hand = (x.type==='dubbel'||x.type==='wees') ? '<div class="hint" style="margin:2px 0 0;">Verwijder deze afspraak handmatig in Outlook; dit herstelt de app niet zelf.</div>' : '';
+    return `<tr><td><strong>${esc(AG_TYPE_NL[x.type]||x.type)}</strong></td><td>${agDatum(x.datum)}</td><td>${esc(x.post_naam||postNaam(x.post_id))}</td><td>${esc(x.onderwerp||'')}<div class="hint" style="margin:2px 0 0;">${esc(x.detail||'')}</div>${hand}</td><td style="white-space:nowrap;">${knop} ${neg}</td></tr>`;
+  };
+  el.innerHTML = `
+    <div style="font-size:13px;">Gecontroleerd: <strong>${d.gecontroleerd||0}</strong> afspraken van vandaag t/m ${agDatum(d.venster_tot)} · Verder weg (niet te controleren): <strong>${d.buiten_controlevenster||0}</strong></div>
+    <div class="hint">Laatste geslaagde Outlook-import: ${imp}</div>
+    ${open.length ? `<table class="ag-tab" style="margin-top:8px;"><thead><tr><th>Soort</th><th>Datum</th><th>Post</th><th>Oefening</th><th></th></tr></thead><tbody>${open.map(rij).join('')}</tbody></table>`
+                  : '<div style="margin-top:8px;color:#8fdc9f;font-size:13px;">✓ Geen afwijkingen gevonden in het controlevenster.</div>'}
+    ${gen.length ? `<details style="margin-top:8px;"><summary class="hint" style="cursor:pointer;">${gen.length} genegeerde afwijking(en)</summary><table class="ag-tab"><tbody>${gen.map(rij).join('')}</tbody></table></details>` : ''}`;
+  el.querySelectorAll('[data-agherstel]').forEach(b=>b.addEventListener('click', async ()=>{
+    const [type,oid,post] = b.dataset.agherstel.split('|');
+    if(!confirm(AG_HERSTEL_VRAAG[type]||'Herstellen?')) return;
+    b.disabled = true;
+    const h = await supa.rpc('agenda_afwijking_herstel',{p_oefening:oid,p_post:post,p_type:type});
+    if(h.error){ alert('Dat is niet gelukt: '+h.error.message); b.disabled=false; return; }
+    await addLog(`Outlook-afwijking (${AG_TYPE_NL[type]||type}) hersteld voor ${postNaam(post)}.`, null);
+    State.agendaStatus = undefined; laadAgendaStatus();
+    agToonAfwijkingen(el);
+  }));
+  el.querySelectorAll('[data-agnegeer]').forEach(b=>b.addEventListener('click', async ()=>{
+    const [type,oid,post] = b.dataset.agnegeer.split('|');
+    const h = await supa.rpc('agenda_afwijking_negeren',{p_oefening:oid,p_post:post,p_type:type});
+    if(h.error){ alert('Dat is niet gelukt: '+h.error.message); return; }
+    agToonAfwijkingen(el);
+  }));
+}
+async function agToonHistorie(el){
+  el.innerHTML = '<div class="empty-hint">Laden…</div>';
+  const dagen = Number(document.getElementById('agHistDagen').value)||30, alles = document.getElementById('agHistAlles').checked;
+  const r = await supa.rpc('agenda_historie',{p_dagen:dagen,p_alles:alles,p_limiet:300});
+  if(r.error){ el.innerHTML = `<div class="hint">Kon de historie niet ophalen: ${esc(r.error.message)}. Draai zo nodig <code>sql-systeemstatus/1-outlook-status-historie-afwijkingen.sql</code>.</div>`; return; }
+  const l = r.data||[];
+  if(!l.length){ el.innerHTML = '<div class="hint">Geen synchronisaties in deze periode.</div>'; return; }
+  el.innerHTML = `<div class="hint" style="margin:0 0 6px;">${l.length} regel(s)${l.length>=300?' (de laatste 300)':''}. Onderwerpen van oefeningen die vóór deze functie zijn verwijderd, zijn niet meer te achterhalen.</div>
+    <div style="max-height:360px;overflow:auto;"><table class="ag-tab"><thead><tr><th>Tijdstip</th><th>Actie</th><th>Onderwerp</th><th>Post</th><th>Door</th><th>Resultaat</th></tr></thead><tbody>
+    ${l.map(x=>`<tr><td style="white-space:nowrap;">${agTijd(x.tijdstip)}</td><td>${esc(x.actie)}</td>
+      <td>${x.onderwerp?esc(x.onderwerp):'<em>(onderwerp niet bekend)</em>'}${x.datum?` · ${agDatum(x.datum)}`:''}${x.oefening_bestaat?'':' <span class="oef-agendabadge uit">oefening verwijderd</span>'}</td>
+      <td>${esc(x.post_naam||'')}</td><td>${esc(x.door||'')}</td>
+      <td class="ag-res ${esc(x.resultaat==='opnieuw proberen'?'wacht':x.resultaat)}">${esc(x.resultaat)}${x.fout?`<div class="hint" style="margin:2px 0 0;">${esc((x.fout_code?x.fout_code+': ':'')+x.fout)}</div>`:''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+const SYS_LABEL = {ok:'In orde', let_op:'Let op', fout:'Storing', onbekend:'Onbekend'};
+function sysWaarde(v){
+  if(v===null || v===undefined || v==='') return '—';
+  if(typeof v==='boolean') return v?'ja':'nee';
+  if(typeof v==='string' && /^\d{4}-\d\d-\d\dT/.test(v)) return agTijd(v);
+  if(typeof v==='string' && /^\d{4}-\d\d-\d\d$/.test(v)) return agDatum(v);
+  return String(v);
+}
+function sysDetails(d){
+  if(!d) return '';
+  const rijen = Object.keys(d).map(k=>{
+    const v = d[k];
+    if(Array.isArray(v)) return `<div>${esc(k.replace(/_/g,' '))}:</div>` + v.map(x=>`<div style="margin-left:12px;">${esc(typeof x==='object' ? Object.keys(x).map(kk=>kk.replace(/_/g,' ')+': '+(kk==='post'?postNaam(x[kk]):sysWaarde(x[kk]))).join(' · ') : sysWaarde(x))}</div>`).join('');
+    return `<div>${esc(k.replace(/_/g,' '))}: <b>${esc(sysWaarde(v))}</b></div>`;
+  });
+  return rijen.length ? `<details style="margin-top:4px;"><summary class="hint" style="cursor:pointer;margin:0;">Details</summary><div class="sys-regel">${rijen.join('')}</div></details>` : '';
+}
+async function renderSysteemStatus(panel){
+  if(State.rolWerkelijk!=='beheer'){ panel.innerHTML = '<div class="koppel-box"><p style="font-size:13px;">De systeemstatus is alleen zichtbaar voor beheer.</p></div>'; return; }
+  const r = await supa.rpc('systeem_status');
+  if(r.error){ panel.innerHTML = `<div class="koppel-box"><p style="font-size:13px;">De systeemstatus kon niet worden opgehaald: ${esc(r.error.message)}.<br>Draai zo nodig <code>sql-systeemstatus/1-outlook-status-historie-afwijkingen.sql</code> in de SQL-editor.</p></div>`; return; }
+  const items = (r.data&&r.data.onderdelen)||[];
+  const tel = {ok:0,let_op:0,fout:0,onbekend:0}; items.forEach(i=>{ tel[i.status]=(tel[i.status]||0)+1; });
+  const groepen = []; items.forEach(i=>{ if(!groepen.includes(i.groep)) groepen.push(i.groep); });
+  const kaart = i=>`<div class="sys-kaart ${esc(i.status)}"><div class="sys-kop"><span class="sys-pil ${esc(i.status)}">${esc(SYS_LABEL[i.status]||i.status)}</span><span class="sys-naam">${esc(i.naam)}</span></div>
+      <div class="sys-regel">${esc(i.samenvatting||'')}</div>
+      <div class="sys-regel">Laatste geslaagde verwerking: <b>${i.laatste_ok?esc(agTijd(i.laatste_ok))+' ('+esc(agLeeftijd(i.laatste_ok_min))+')':'niet vastgesteld'}</b></div>
+      ${i.laatste_fout?`<div class="sys-regel" style="color:#ffb3b3;">Laatste foutmelding${i.laatste_fout_op?' ('+esc(agTijd(i.laatste_fout_op))+')':''}: ${esc(i.laatste_fout)}</div>`:''}
+      ${i.wachtend!==null && i.wachtend!==undefined?`<div class="sys-regel">Wachtende opdrachten: <b>${i.wachtend}</b></div>`:''}
+      <div class="sys-regel" style="font-size:11px;color:var(--text-faint);">Hoe vastgesteld: ${esc(i.bewijs||'')}</div>${sysDetails(i.details)}</div>`;
+  panel.innerHTML = `
+    <div class="koppel-box" style="margin-bottom:10px;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><strong style="font-size:14px;">Systeemstatus</strong>
+        <span class="sys-pil ok">${tel.ok} in orde</span><span class="sys-pil let_op">${tel.let_op} let op</span><span class="sys-pil fout">${tel.fout} storing</span><span class="sys-pil">${tel.onbekend} onbekend</span>
+        <button class="btn small" id="sysVernieuw" style="margin-left:auto;">Vernieuwen</button></div>
+      <div class="hint">Opgehaald ${esc(agTijd(r.data.tijdstip))}. <strong>Groen</strong> betekent dat de werking is vastgesteld aan de hand van een logregel, hartslag of verse gegevens; als dat niet kan, blijft het onderdeel <strong>grijs</strong>. De pagina ververst niet vanzelf; druk op Vernieuwen.</div>
+    </div>
+    ${groepen.map(g=>`<div class="sys-groep">${esc(g)}</div>${items.filter(i=>i.groep===g).map(kaart).join('')}`).join('')}
+    <div class="hint" style="margin-top:12px;">C-quential wordt uitsluitend gelezen: de roosters komen als bestand uit C-quential binnen (handmatig ingelezen) en er bestaat in deze applicatie geen route om iets naar C-quential terug te schrijven. De verwachte ritmes (bijvoorbeeld hoe vaak de Outlook-import hoort te lopen) staan in de tabel <code>systeem_instelling</code>.</div>`;
+  const kn = document.getElementById('sysVernieuw'); if(kn) kn.addEventListener('click', ()=>{ panel.innerHTML='<div class="empty-hint">Laden…</div>'; renderSysteemStatus(panel); });
 }
 async function laadOefeningenOpnieuwNaAgenda(){
   let alles=[];
@@ -7686,6 +7822,10 @@ function renderSettings(){
   else if(State.settingsTab==='agenda'){
     panel.innerHTML = '<div class="empty-hint">Laden…</div>';
     renderAgendaInstellingen(panel);
+  }
+  else if(State.settingsTab==='systeemstatus'){
+    panel.innerHTML = '<div class="empty-hint">Laden…</div>';
+    renderSysteemStatus(panel);
   }
   else if(State.settingsTab==='weekbericht'){
     const wb = State.config.weekbericht;
