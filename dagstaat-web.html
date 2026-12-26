@@ -245,6 +245,10 @@ select.add-select{background:var(--surface-2);border:1px dashed var(--border);co
 .oef-extra{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;}
 .oef-doclink{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--border-soft,#3a4654);color:var(--text);text-decoration:none;background:var(--surface-2,#232B34);white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;}
 .oef-doclink:hover{border-color:var(--lime,#D7E100);}
+.oef-agendabadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:#2a333e;color:#c9d1d9;white-space:nowrap;}
+.oef-agendabadge.ok{background:#16351f;color:#8fdc9f;}
+.oef-agendabadge.fout{background:#4a1d1d;color:#ffb3b3;}
+.agenda-blok{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:8px;}
 .oef-duikbadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:#12374a;color:#9fd8f0;white-space:nowrap;}
 .ovd-wrap{max-width:900px;margin:0 auto;}
 .ovd-kop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;}
@@ -718,6 +722,7 @@ footer.pagefoot{margin-top:40px;text-align:center;color:var(--text-faint);font-s
       </div>
       <div class="stab-groep"><span class="stab-kop">Koppelingen &amp; data</span>
         <button data-stab="koppeling">Koppeling C-Quential</button>
+        <button data-stab="agenda">Kazerneagenda (Outlook)</button>
         <button data-stab="weekbericht">Weekbericht</button>
         <button data-stab="data">Data</button>
         <button data-stab="exporteren">Exporteren</button>
@@ -1190,6 +1195,11 @@ function oefeningRijVoorOpslaan(o){
     oefenleiders:o.oefenleiders||[], blokken:o.blokken||[], bijzonderheden:o.bijzonderheden||null,
     materialen:o.materialen||[], bijlagen:o.bijlagen||[]
   };
+  if(o.agendaPubliceren!==undefined){                      // alleen als de kolommen bestaan (sql-agenda-uitgaand/1)
+    rij.start_tijd = o.startTijd||null; rij.eind_tijd = o.eindTijd||null; rij.locatie = o.locatie||null;
+    rij.agenda_publiceren = !!o.agendaPubliceren; rij.agenda_posten = o.agendaPosten||[];
+    if(o.aangemaaktDoor) rij.aangemaakt_door = o.aangemaaktDoor;
+  }
   if(o.bronSleutel!==undefined){
     rij.thema_code = o.themaCode||null; rij.bron = o.bron||null; rij.bron_sleutel = o.bronSleutel||null;
     rij.bron_hash = o.bronHash||null; rij.leiding_tekst = o.leidingTekst||null; rij.materiaal_aanvragen = o.materiaalAanvragen||[];
@@ -1280,7 +1290,8 @@ async function loadAll(overslaanDag){
   State.oefenkaarten = (oefenkaartenResultaat && !oefenkaartenResultaat.error) ? (oefenkaartenResultaat.data||[]) : [];
   State.mededelingen = (mededelingenResultaat && !mededelingenResultaat.error) ? (mededelingenResultaat.data||[]) : [];
   State.werkzaamhedenHistorie = werkzaamhedenRuw.map(h=> typeof h==='string' ? {tekst:h, typeId:''} : h);
-  State.kazerneAgenda = (agendaResultaat && !agendaResultaat.error) ? (agendaResultaat.data||[]) : [];
+  // Afspraken die de oefenplanning zelf naar Outlook heeft gezet (marker "Oefenplanning-ID:") komen via de agenda-import terug; die tonen we niet dubbel.
+  State.kazerneAgenda = (agendaResultaat && !agendaResultaat.error) ? (agendaResultaat.data||[]).filter(a=>!/Oefenplanning-ID:/.test(a.omschrijving||'')) : [];
   const materialenRuw = (materialenResultaat && !materialenResultaat.error) ? (materialenResultaat.data||[]) : [];
   const inhoudRuw = (materialenInhoudResultaat && !materialenInhoudResultaat.error) ? (materialenInhoudResultaat.data||[]) : [];
   State.oefenmaterialen = materialenRuw.map(m=>({...m, inhoud: inhoudRuw.filter(i=>i.oefenmateriaal_id===m.id)}));
@@ -2046,7 +2057,7 @@ async function importOefRooster(file){
         thema: String(row['Thema']||'').trim(), welkeOefening: String(row['Welke oefening']||'').trim(),
         oefenkaartNummer: String(row['Oefenkaart-nummer']||'').trim(),
         vorm, ruimteGereserveerd, oefenleidingType, oefenleiders,
-        blokken: blokIds, bijzonderheden: String(row['Bijzonderheden']||'').trim()
+        blokken: blokIds, bijzonderheden: String(row['Bijzonderheden']||'').trim(), ...agendaStandaardVelden()
       };
       State.oefeningen.push(record);
       toegevoegd++;
@@ -2384,7 +2395,7 @@ async function openOefJaarImportModal(file){
     knop.disabled = true;
 
     // Eerst alle oefeningen aan State.oefeningen toevoegen (dat is snel, puur geheugen).
-    items.forEach(record => State.oefeningen.push(record));
+    items.forEach(record => State.oefeningen.push(Object.assign(record, agendaStandaardVelden())));
     await saveOefeningen();
 
     // Daarna per DAG (niet per oefening!) de planning bijwerken -- dat voorkomt
@@ -2547,7 +2558,10 @@ function oefLeidingWeergave(o, staf){
 
 // ===OEFDOC-UI-START===
 function oefeningVanDbRij(r){
-  return {id:r.id, datum:r.datum, postId:r.post_id, ploegId:r.ploeg_id, thema:r.thema, welkeOefening:r.welke_oefening,
+  const agenda = ('agenda_publiceren' in r) ? (State.agendaKolommen=true, {
+    startTijd:(r.start_tijd||'').slice(0,5)||null, eindTijd:(r.eind_tijd||'').slice(0,5)||null, locatie:r.locatie||'',
+    agendaPubliceren:!!r.agenda_publiceren, agendaPosten:r.agenda_posten||[], aangemaaktDoor:r.aangemaakt_door||null}) : {};
+  return {...agenda, id:r.id, datum:r.datum, postId:r.post_id, ploegId:r.ploeg_id, thema:r.thema, welkeOefening:r.welke_oefening,
     oefenkaartNummer:r.oefenkaart_nummer, vorm:r.vorm, ruimteGereserveerd:r.ruimte_gereserveerd, oefenleidingType:r.oefenleiding_type,
     oefenleiders:r.oefenleiders||[], blokken:r.blokken||[], bijzonderheden:r.bijzonderheden, materialen:r.materialen||[], bijlagen:r.bijlagen||[],
     themaCode:r.thema_code||'', bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null,
@@ -2651,7 +2665,7 @@ async function voerOefDocImportUit(parsed, dv, melding){
   dv.nieuw.filter(i=>i.type!=='duik').forEach(it=>{
     nieuwPloeg.push({id:uid(), datum:it.datum, postId:it.postId, ploegId:it.ploegId, thema:it.themaNaam, welkeOefening:it.welke, oefenkaartNummer:'',
       vorm:it.vorm, ruimteGereserveerd:false, oefenleidingType:'intern', oefenleiders:it.oefenleiders, blokken:it.blokken.slice(),
-      bijzonderheden:it.bijz||'', materialen:[], bijlagen:[], themaCode:it.themaCode, bron:parsed.bron, bronSleutel:it.sleutel, bronHash:it.hash,
+      bijzonderheden:it.bijz||'', materialen:[], bijlagen:[], ...agendaStandaardVelden(), themaCode:it.themaCode, bron:parsed.bron, bronSleutel:it.sleutel, bronHash:it.hash,
       leidingTekst:it.leiding, materiaalAanvragen:it.aanvragen});
   });
   dv.gewijzigd.filter(g=>g.item.type!=='duik').forEach(g=>{
@@ -4722,6 +4736,7 @@ function renderOefenrooster(){
   const cfg = State.config;
   toonOefWachtrij();
   if(State.duikKoppel===undefined) laadDuikKoppelingen();
+  if(State.agendaStatus===undefined) laadAgendaStatus();
   if(document.getElementById('oefFilterPost').dataset.built!=='1'){
     rebuildOefFilterOptions();
     document.getElementById('oefFilterPost').dataset.built='1';
@@ -4952,9 +4967,42 @@ function oefLinkGeldig(url){ return /^https:\/\/[^\s]+$/i.test(String(url||'').t
 function oefLinksHtml(bijlagen){
   return (bijlagen||[]).filter(b=>b&&b.type==='link'&&oefLinkGeldig(b.url)).map(b=>`<a class="oef-doclink" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" title="${esc(b.url)}">📎 ${esc(b.naam||'Document')}</a>`).join('');
 }
+const AGENDA_POSTEN = ['post1','post2','post3'];
+function agendaStandaardVelden(){
+  return State.agendaKolommen ? {agendaPubliceren:true, agendaPosten:[], aangemaaktDoor:(State.ingelogdPersoon&&State.ingelogdPersoon.naam)||null} : {};
+}
+async function laadAgendaStatus(){
+  if(State.agendaStatus!==undefined || State._agendaStatusBezig || !State.agendaKolommen) return;
+  State._agendaStatusBezig=true;
+  try{
+    let alles=[];
+    for(let van=0; van<20000; van+=1000){
+      const r = await supa.from('oefening_agenda_koppeling').select('oefening_id,post_id,status,laatste_fout,laatste_sync').order('oefening_id').range(van,van+999);
+      if(r.error) throw r.error;
+      alles = alles.concat(r.data||[]);
+      if(!r.data || r.data.length<1000) break;
+    }
+    const i = await supa.from('agenda_publicatie_instelling').select('actief').eq('id',1).maybeSingle();
+    State.agendaStatus = alles; State.agendaActief = !!(i.data&&i.data.actief);
+  }catch(e){ State.agendaStatus=[]; State.agendaActief=false; }
+  State._agendaStatusBezig=false;
+  if(document.getElementById('oefTableBody')) renderOefenrooster();
+}
+function agendaBadgeHtml(o){
+  if(!State.agendaKolommen) return '';
+  const ks=(State.agendaStatus||[]).filter(k=>k.oefening_id===o.id);
+  if(!ks.length){ return o.agendaPubliceren?`<span class="oef-agendabadge" title="Wordt aan de kazerneagenda toegevoegd zodra de publicatie actief is">📅 ⏳</span>`:''; }
+  const fout=ks.find(k=>k.status==='fout');
+  const wacht=ks.some(k=>['wacht','bezig','verwijderen'].includes(k.status));
+  const pn=id=>postNaam(id);
+  const regels=ks.map(k=>`${pn(k.post_id)}: ${k.status}${k.laatste_fout?' — '+k.laatste_fout:''}`).join('\n');
+  if(fout) return `<span class="oef-agendabadge fout" title="${esc(regels)}">📅 ⚠ fout</span>`;
+  if(wacht) return `<span class="oef-agendabadge" title="${esc(regels+(State.agendaActief?'':'\n(publicatie staat nog niet aan)'))}">📅 ⏳</span>`;
+  return `<span class="oef-agendabadge ok" title="${esc(regels)}">📅 ✓</span>`;
+}
 function duikKoppelingenVan(oefId){ return (State.duikKoppel||[]).filter(k=>k.oefening_id===oefId); }
 function oefExtraHtml(o){
-  let h=oefLinksHtml(o.bijlagen);
+  let h=oefLinksHtml(o.bijlagen)+agendaBadgeHtml(o);
   const dk=duikKoppelingenVan(o.id);
   if(dk.length) h+=`<span class="oef-duikbadge" title="Gekoppeld aan duikoefening${dk.length>1?'en':''}: ${esc(dk.map(k=>k.omschrijving||'duikoefening').join(', '))}">🤿 duik</span>`;
   return h?`<div class="oef-extra">${h}</div>`:'';
@@ -5107,6 +5155,18 @@ function openOefeningModal(existingId){
       </div>
       ${existing && existing.bronSleutel ? `<div class="hint" style="margin:0 0 10px;">📄 Deze oefening komt uit het oefenplanning-document (${esc(existing.bron||'')}). Verandert het document voor deze oefening, dan worden thema, onderwerp, post, ploeg en leiding bij de volgende import bijgewerkt. Wat u hier aanvult (oefenkaart, bijzonderheden, bijlagen, materialen) blijft staan.${existing.leidingTekst?`<br>Leiding volgens het document: <strong>${esc(existing.leidingTekst)}</strong>`:''}${(existing.materiaalAanvragen||[]).length?`<br>Materiaal volgens het document: ${(existing.materiaalAanvragen||[]).map(a=>esc(a.soort)+': '+['besteld','bevestigd','specificatie'].filter(k=>a[k]).map(k=>k+' '+esc(a[k])).join(', ')).join(' · ')}`:''}</div>` : ''}
       <div class="field"><label>Bijzonderheden</label><textarea name="bijzonderheden">${existing?esc(existing.bijzonderheden||''):''}</textarea></div>
+      ${State.agendaKolommen ? `
+      <div class="field agenda-blok"><label>Kazerneagenda (Outlook)</label>
+        <label style="display:flex;gap:8px;align-items:center;margin:4px 0;"><input type="checkbox" name="agendaPubliceren" ${(!existing||existing.agendaPubliceren)?'checked':''}> Toevoegen aan kazerneagenda</label>
+        <div class="fieldrow">
+          <div class="field"><label>Begintijd (optioneel)</label><input type="time" name="startTijd" value="${existing?esc(existing.startTijd||''):''}"></div>
+          <div class="field"><label>Eindtijd (optioneel)</label><input type="time" name="eindTijd" value="${existing?esc(existing.eindTijd||''):''}"></div>
+          <div class="field"><label>Locatie (optioneel)</label><input type="text" name="locatie" value="${existing?esc(existing.locatie||''):''}" placeholder="Bijv. Lint, Ede"></div>
+        </div>
+        <div class="hint">Zonder tijden wordt het een dagvullende afspraak (status vrij, telt niet als oefenuren). Vul altijd beide tijden in of geen van beide. Een eindtijd vóór de begintijd betekent: einde op de volgende dag.</div>
+        <div id="agendaExtraPosten" style="margin-top:6px;"></div>
+        <div class="hint">Wijzigen of verwijderen van de oefening of het uitzetten van het vinkje past alleen de automatisch aangemaakte afspraak aan. Wijzigingen in Outlook zelf worden overschreven.</div>
+      </div>` : ''}
       <div class="field"><label>Materialen bestellen (optioneel)</label>
         <div class="hint" style="margin-top:0;">Centraal magazijn Heteren, minimaal 14 dagen van tevoren aanvragen. Vink aan wat je nodig hebt — bij opslaan kun je de relatiebeheerder direct informeren.</div>
         <input type="text" id="materiaalZoek" placeholder="Zoek materiaal…" style="margin-bottom:6px;">
@@ -5137,6 +5197,17 @@ function openOefeningModal(existingId){
       </div>
     </form>`;
   oefKaartPicker();
+  function vulAgendaPosten(){
+    const wrap=document.getElementById('agendaExtraPosten'); if(!wrap) return;
+    const eigen=box.querySelector('[name="postId"]').value;
+    const gekozen = wrap.dataset.klaar ? [...wrap.querySelectorAll('input:checked')].map(x=>x.value) : ((existing&&existing.agendaPosten)||[]);
+    wrap.dataset.klaar='1';
+    const andere=cfg.posten.filter(p=>AGENDA_POSTEN.includes(p.id) && p.id!==eigen);
+    wrap.innerHTML = (AGENDA_POSTEN.includes(eigen)?'':'<div class="hint" style="margin:0 0 4px;">Deze post heeft geen eigen kazerneagenda; kies hieronder de agenda(\'s) waar de oefening in moet.</div>')
+      + (andere.length?`<div class="hint" style="margin:0 0 2px;">Ook in de kazerneagenda van:</div>`+andere.map(p=>`<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px;"><input type="checkbox" value="${p.id}" ${gekozen.includes(p.id)?'checked':''}> ${esc(p.naam)}</label>`).join(''):'');
+  }
+  vulAgendaPosten();
+  document.getElementById('oefModalPostSelect').addEventListener('change', vulAgendaPosten);
   function fillPloegOptions(postId, datumStr, selectedPloegId){
     const sel = document.getElementById('oefModalPloegSelect');
     const lijst = ploegenVanPost(postId);
@@ -5281,12 +5352,23 @@ function openOefeningModal(existingId){
       blokken: fd.getAll('blokken'), bijzonderheden: fd.get('bijzonderheden').trim(),
       materialen: fd.getAll('materialen')
     };
+    if(State.agendaKolommen){
+      data.agendaPubliceren = fd.get('agendaPubliceren')==='on';
+      data.startTijd = fd.get('startTijd')||null; data.eindTijd = fd.get('eindTijd')||null;
+      data.locatie = (fd.get('locatie')||'').trim();
+      data.agendaPosten = [...document.querySelectorAll('#agendaExtraPosten input:checked')].map(x=>x.value).filter(x=>x!==data.postId);
+      if(!!data.startTijd !== !!data.eindTijd){ alert('Vul zowel de begintijd als de eindtijd in, of laat ze allebei leeg (dan wordt het een dagvullende afspraak).'); return; }
+      if(data.startTijd && data.startTijd===data.eindTijd){ alert('Begin- en eindtijd zijn gelijk. Pas een van beide aan.'); return; }
+      if(data.agendaPubliceren && !AGENDA_POSTEN.includes(data.postId) && !data.agendaPosten.length){ alert('Deze post heeft geen eigen kazerneagenda. Kies minstens één post bij "Ook in de kazerneagenda van", of zet het vinkje uit.'); return; }
+      if(!existing) data.aangemaaktDoor = (State.ingelogdPersoon&&State.ingelogdPersoon.naam)||null;
+    }
     if(!data.datum || !data.ploegId) return;
     let record;
     const oudeSnap = existing ? oefeningPlanningSnapshot(existing) : null;   // wat er vóór deze wijziging in de planning stond
     if(existing){ delete existing.oefenleider; Object.assign(existing, data); record = existing; await addLog(`Oefening '${data.welkeOefening||data.thema}' bewerkt (${data.datum}).`, data.postId); }
     else { data.id = uid(); State.oefeningen.push(data); record = data; await addLog(`Oefening '${data.welkeOefening||data.thema}' toegevoegd (${data.datum}).`, data.postId); }
     await saveOefeningen();
+    State.agendaStatus = undefined;                       // status van de agenda-koppeling opnieuw ophalen
     box.classList.remove('wide');
     closeModal();
     if(oudeSnap && oudeSnap.blokken.length && JSON.stringify(oudeSnap) !== JSON.stringify(oefeningPlanningSnapshot(record))){
@@ -5307,6 +5389,7 @@ function openOefeningModal(existingId){
       State.oefeningen = State.oefeningen.filter(o=>o.id!==existing.id);
       await addLog(`Oefening '${existing.welkeOefening||existing.thema}' verwijderd.`, existing.postId);
       await saveOefeningen();
+      State.agendaStatus = undefined;
       await ontkoppelVeilig(existing.id, planSnap, 'verwijderd');
       box.classList.remove('wide');
       closeModal(); render();
@@ -6848,6 +6931,97 @@ function openSettings(){
 }
 function closeSettings(){ document.getElementById('settingsOverlay').classList.add('hidden'); }
 
+async function renderAgendaInstellingen(panel){
+  if(!State.agendaKolommen){
+    panel.innerHTML = '<div class="koppel-box"><p style="font-size:13px;">De database is nog niet voorbereid voor de kazerneagenda. Draai eerst <code>sql-agenda-uitgaand/1-uitgaande-agenda.sql</code> in de SQL-editor en laad deze pagina daarna opnieuw.</p></div>';
+    return;
+  }
+  const beheer = State.rolWerkelijk==='beheer';
+  const mag = ['beheer','pco','bevelvoerder'].includes(State.rolWerkelijk);
+  try{
+    const tel = async st => (await supa.from('oefening_agenda_koppeling').select('oefening_id',{count:'exact',head:true}).eq('status',st)).count||0;
+    const [inst, cats, gesync, wacht, fout, mislukt, laatsteLog] = await Promise.all([
+      supa.from('agenda_publicatie_instelling').select('*').eq('id',1).maybeSingle(),
+      supa.from('agenda_categorie_instelling').select('sleutel,categorie'),
+      tel('gesynchroniseerd'), tel('wacht'), tel('fout'),
+      supa.from('agenda_outbox').select('id,oefening_id,post_id,uitgeleverd_als,pogingen,fout_code,fout_melding,bijgewerkt_op').eq('status','mislukt').order('bijgewerkt_op',{ascending:false}).limit(25),
+      supa.from('oefening_agenda_koppeling').select('laatste_sync').not('laatste_sync','is',null).order('laatste_sync',{ascending:false}).limit(1)
+    ]);
+    if(inst.error) throw inst.error;
+    const actief = !!(inst.data&&inst.data.actief);
+    const cat = {}; (cats.data||[]).forEach(c=>cat[c.sleutel]=c.categorie);
+    const postenAgenda = State.config.posten.filter(p=>AGENDA_POSTEN.includes(p.id));
+    const ploegen = State.config.ploegen.filter(pl=>AGENDA_POSTEN.includes(pl.postId));
+    const catRij = (sleutel,label,ph)=>`<div class="fieldrow"><div class="field"><label>${esc(label)}</label><input type="text" data-agcat="${esc(sleutel)}" value="${esc(cat[sleutel]||'')}" placeholder="${esc(ph||'')}" ${beheer?'':'disabled'}></div></div>`;
+    const mislukteHtml = (mislukt.data||[]).map(m=>{
+      const o=State.oefeningen.find(x=>x.id===m.oefening_id);
+      return `<div class="editrow"><span style="flex:1;font-size:13px;">${esc(o?(o.thema||'')+(o.welkeOefening?' — '+o.welkeOefening:'')+' · '+(o.datum||''):'(oefening bestaat niet meer)')} · ${esc(postNaam(m.post_id))} · ${esc(m.uitgeleverd_als||'')}<br><span class="hint" style="margin:0;">${esc(m.fout_code||'')} ${esc(m.fout_melding||'')}</span></span>
+        ${mag?`<button class="btn small" data-agopnieuw="${esc(m.id)}">Opnieuw proberen</button>`:''}</div>`;
+    }).join('');
+    panel.innerHTML = `
+      <div class="koppel-box">
+        <p style="font-size:13px;line-height:1.5;margin-top:0;">Oefeningen met het vinkje <strong>Toevoegen aan kazerneagenda</strong> worden via Power Automate als afspraak in de Outlook-kazerneagenda van de gekozen post(en) gezet. De oefenplanning is altijd leidend: wijzigingen in Outlook worden overschreven en Outlook verandert nooit iets in de oefenplanning. Alleen de automatisch aangemaakte afspraak wordt gewijzigd of verwijderd.</p>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600;"><input type="checkbox" id="agActief" ${actief?'checked':''} ${beheer?'':'disabled'}> Publiceren naar Outlook is actief</label>
+        <div class="hint">Staat dit uit, dan verzamelt de app de opdrachten wel in de wachtrij, maar levert Power Automate er geen uit. Zet dit pas aan als de flow gebouwd en getest is.</div>
+      </div>
+      <div class="post-block"><div class="eyebrow" style="margin-top:0;">Status</div>
+        <div style="font-size:13px;">Gesynchroniseerd: <strong>${gesync}</strong> · Wacht: <strong>${wacht}</strong> · Fout: <strong>${fout}</strong> · Laatste geslaagde synchronisatie: ${laatsteLog.data&&laatsteLog.data[0]?new Date(laatsteLog.data[0].laatste_sync).toLocaleString('nl-NL'):'nog niet'}</div>
+        ${mislukt.data&&mislukt.data.length?`<div class="eyebrow">Mislukte opdrachten</div>${mislukteHtml}${mag?'<button class="btn" id="agOpnieuwAlles" style="margin-top:8px;">Alles opnieuw proberen</button>':''}`:'<div class="hint">Geen mislukte opdrachten.</div>'}
+        <button class="btn ghost" id="agVernieuw" style="margin-top:8px;">Vernieuwen</button>
+      </div>
+      <div class="post-block"><div class="eyebrow" style="margin-top:0;">Outlook-categorie</div>
+        <p style="font-size:13px;color:var(--text-dim);">Een leeg veld betekent: de categorie van de post of de standaardcategorie gebruiken. De naam moet overeenkomen met een categorie in de gedeelde Outlook-agenda om de kleur te tonen.</p>
+        ${catRij('standaard','Standaardcategorie','Oefening')}
+        ${postenAgenda.map(p=>catRij('post:'+p.id,'Post '+p.naam+' (oefeningen zonder ploeg)','')).join('')}
+        ${ploegen.map(pl=>catRij(pl.id,'Ploeg '+pl.naam+' — '+postNaam(pl.postId),'')).join('')}
+        ${beheer?'<button class="btn primary" id="agCatOpslaan">Categorieën opslaan</button>':''}
+      </div>
+      ${beheer?`<div class="post-block"><div class="eyebrow" style="margin-top:0;">Bestaande oefeningen</div>
+        <p style="font-size:13px;color:var(--text-dim);">Bestaande oefeningen hebben het vinkje uit. Met deze knop zet je het vinkje aan bij alle toekomstige oefeningen van de drie posten. Ze komen dan in de wachtrij (en pas bij Outlook zodra publiceren actief is).</p>
+        <button class="btn" id="agAllesAan">Vinkje aanzetten bij alle toekomstige oefeningen</button></div>`:''}`;
+    const fout_ = e=>alert('Dat is niet gelukt: '+(e&&e.message||e));
+    const klaar = ()=>{ State.agendaStatus=undefined; renderSettings(); };
+    const q=id=>document.getElementById(id);
+    if(q('agActief')) q('agActief').addEventListener('change', async e=>{
+      const aan=e.target.checked;
+      if(aan && !confirm('Publiceren naar Outlook aanzetten? Alle wachtende opdrachten worden vanaf nu aan Power Automate aangeboden.')){ e.target.checked=false; return; }
+      const r=await supa.rpc('agenda_publicatie_zet',{p_actief:aan}); if(r.error){ fout_(r.error); e.target.checked=!aan; return; }
+      await addLog(`Publiceren naar de Outlook-kazerneagenda ${aan?'aangezet':'uitgezet'}.`, null);
+      klaar();
+    });
+    if(q('agVernieuw')) q('agVernieuw').addEventListener('click', klaar);
+    if(q('agCatOpslaan')) q('agCatOpslaan').addEventListener('click', async ()=>{
+      for(const inp of panel.querySelectorAll('[data-agcat]')){
+        const nieuw=inp.value.trim(), oud=(cat[inp.dataset.agcat]||'');
+        if(nieuw===oud) continue;
+        const r=await supa.rpc('agenda_categorie_zet',{p_sleutel:inp.dataset.agcat,p_categorie:nieuw}); if(r.error){ fout_(r.error); return; }
+      }
+      alert('Categorieën opgeslagen. Bestaande afspraken krijgen de nieuwe categorie bij de volgende synchronisatie.'); klaar();
+    });
+    if(q('agAllesAan')) q('agAllesAan').addEventListener('click', async ()=>{
+      if(!confirm('Het vinkje "Toevoegen aan kazerneagenda" aanzetten bij alle toekomstige oefeningen van de drie posten?')) return;
+      const r=await supa.rpc('agenda_alles_aanzetten'); if(r.error){ fout_(r.error); return; }
+      await laadOefeningenOpnieuwNaAgenda();
+      alert(`Klaar: bij ${r.data} oefening(en) is het vinkje aangezet.`); klaar();
+    });
+    panel.querySelectorAll('[data-agopnieuw]').forEach(b=>b.addEventListener('click', async ()=>{ const r=await supa.rpc('agenda_opnieuw',{p_opdracht:b.dataset.agopnieuw}); if(r.error) fout_(r.error); else klaar(); }));
+    if(q('agOpnieuwAlles')) q('agOpnieuwAlles').addEventListener('click', async ()=>{ const r=await supa.rpc('agenda_opnieuw'); if(r.error) fout_(r.error); else klaar(); });
+  }catch(e){
+    panel.innerHTML = '<div class="koppel-box"><p style="font-size:13px;">De kazerneagenda-instellingen konden niet worden geladen: '+esc(e.message||String(e))+'</p></div>';
+  }
+}
+async function laadOefeningenOpnieuwNaAgenda(){
+  let alles=[];
+  for(let van=0; van<50000; van+=1000){
+    const r = await supa.from('oefeningen').select('id,agenda_publiceren').order('id').range(van,van+999);
+    if(r.error||!r.data) return;
+    alles=alles.concat(r.data);
+    if(r.data.length<1000) break;
+  }
+  const kaart=new Map(alles.map(x=>[x.id,x]));
+  State.oefeningen.forEach(o=>{ const x=kaart.get(o.id); if(x){ o.agendaPubliceren=!!x.agenda_publiceren; } });
+  if(typeof zetOefeningMomentopname==='function') zetOefeningMomentopname();
+}
 function renderSettings(){
   const panel = document.getElementById('settingsPanel');
   const cfg = State.config;
@@ -7458,6 +7632,10 @@ function renderSettings(){
       await importMaandcontroles(file, jaar, gekozenPost);
       e.target.value = '';
     });
+  }
+  else if(State.settingsTab==='agenda'){
+    panel.innerHTML = '<div class="empty-hint">Laden…</div>';
+    renderAgendaInstellingen(panel);
   }
   else if(State.settingsTab==='weekbericht'){
     const wb = State.config.weekbericht;
