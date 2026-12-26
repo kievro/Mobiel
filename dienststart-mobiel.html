@@ -391,7 +391,7 @@
       veilig(function(){return laadVoertuigMeldingen(p);},{journaal:[],afw:[]}),
       veilig(function(){return sbSelect("oefeningen?select=*&post_id=eq."+p+"&datum=eq."+d+"&order=datum.asc");},[]),
       veilig(function(){ return plaatsen ? sbSelect("wegafsluitingen?select=*&and=("+datumFilter+",or("+plaatsen+"))&order=created_at.desc&limit=10") : Promise.resolve([]); },[]),
-      veilig(function(){return sbSelect("kazerne_agenda?select=*&post_id=eq."+p+"&start_tijd=gte."+encodeURIComponent(state.datum.toISOString())+"&start_tijd=lt."+encodeURIComponent(dagEind.toISOString())+"&order=start_tijd.asc");},[]),
+      veilig(function(){return sbSelect("kazerne_agenda?select=*&post_id=eq."+p+"&start_tijd=gte."+encodeURIComponent(state.datum.toISOString())+"&start_tijd=lt."+encodeURIComponent(dagEind.toISOString())+"&order=start_tijd.asc").then(function(r){return Array.isArray(r)?r.filter(function(a){return !/Oefenplanning-ID:/.test((a&&a.omschrijving)||"");}):r;});},[]),
       state.personen.length ? Promise.resolve({ok:true,data:state.personen}) : veilig(function(){return sbSelect("personen?select=id,naam,ploeg_id,post_id,specialismen");},[]),
       veilig(function(){return sbSelect("werkblokken?select=*&order=volgorde.asc");},[]),
       veilig(function(){return sbSelect("activiteit_types?select=*");},[]),
