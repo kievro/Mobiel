@@ -2602,14 +2602,19 @@ async function openOefDocImportModal(file){
   const probe = await supa.from('oefeningen').select('bron_sleutel').limit(1);
   if(probe.error){ alert('De database heeft de nieuwe kolommen nog niet.\n\nVoer eerst sql-oefenplanning/1-oefenplanning-document.sql uit in de SQL Editor van Supabase, ververs daarna deze pagina en probeer het opnieuw.'); return; }
   if(!Object.values(State.themaInfo||{}).some(i=>i.code)){ alert('De themalijst bevat nog geen codes uit het oefenplanning-document.\n\nVoer sql-oefenplanning/1-oefenplanning-document.sql uit, ververs daarna deze pagina en probeer het opnieuw.'); return; }
-  let aoa;
+  let aoa, legendaDiff = {nieuw:[], naamVerschil:[]}, legendaGevonden = false;
   try{
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, {type:'array', cellDates:true});
+    const wb = XLSX.read(buf, {type:'array', cellDates:true, cellStyles:true});
+    try{
+      const lg = (typeof odLeesLegenda==='function') ? odLeesLegenda(wb, XLSX) : {gevonden:false, items:[]};
+      legendaGevonden = lg.gevonden;
+      if(lg.gevonden) legendaDiff = odLegendaVerschil(lg, State.themaInfo||{});
+    }catch(e){ console.warn('[dagplanning] legenda niet gelezen:', e); }
     const naam = wb.SheetNames.find(n=>/oefenplanning|oefenjaar/i.test(n)) || wb.SheetNames[0];
     aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:'', cellDates:true});
   }catch(err){ alert('Kon het bestand niet lezen: '+err.message); return; }
-  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:State.themaInfo||{}, personen:State.personen, genereerEmail});
+  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:odThemaInfoMet(State.themaInfo||{}, legendaDiff.nieuw), personen:State.personen, genereerEmail});
   if(parsed.fout){ alert('Dit lijkt niet het oefenplanning-document: '+parsed.fout); return; }
   let bestaandPloeg, bestaandDuik;
   try{
@@ -2636,6 +2641,11 @@ async function openOefDocImportModal(file){
     else bestaandDuik.filter(o=>o.post_id===i.postId && o.datum===i.datum && !o.bron_sleutel).forEach(o=>dubbel.push(`${dl(i.datum)}: het document voegt een ploegoefening toe (${esc(i.themaNaam||'')}), maar er staat al een zelf geplande duikoefening${o.omschrijving?' ('+esc(o.omschrijving)+')':''}.`));
   });
   if(dubbel.length) waarschuwingen.push(`Mogelijk dubbel: ${dubbel.slice(0,8).join(' ')}${dubbel.length>8?' … en '+(dubbel.length-8)+' meer.':''} Is het dezelfde oefening, koppel ze dan na de import via de duikoefening (veld ‘Hoort bij oefening in het oefenrooster’).`);
+  const legendaBlok = (legendaDiff.nieuw.length || legendaDiff.naamVerschil.length)
+    ? `<div class="post-block"><div class="eyebrow">Themalijst (tabblad kleurcodes)</div>
+        ${legendaDiff.nieuw.length?`<div class="log-item">🆕 <strong>${legendaDiff.nieuw.length}</strong> code(s) uit het tabblad staan nog niet in de themalijst en worden bij het importeren toegevoegd: ${esc(legendaDiff.nieuw.slice(0,12).map(t=>t.code).join(', '))}${legendaDiff.nieuw.length>12?' … en '+(legendaDiff.nieuw.length-12)+' meer':''}.</div>`:''}
+        ${legendaDiff.naamVerschil.length?`<div class="log-item">ℹ️ ${legendaDiff.naamVerschil.length} code(s) heten in het tabblad anders dan in de themalijst (niet aangepast): ${esc(legendaDiff.naamVerschil.slice(0,5).map(v=>v.code+': “'+v.legenda+'” ↔ “'+v.lijst+'”').join('; '))}${legendaDiff.naamVerschil.length>5?' …':''}. Pas die zo nodig aan in Instellingen → Thema's.</div>`:''}
+      </div>` : '';
   const box = document.getElementById('modalBox');
   box.classList.add('wide');
   box.innerHTML = `
@@ -2651,6 +2661,7 @@ async function openOefDocImportModal(file){
       <div class="log-item">${parsed.feestdagen.length} feestdag(en) herkend; die worden niet als oefening ingelezen.</div>
       <div class="log-item">Oefenleiders: ${parsed.namenGekoppeld} gekoppeld aan een persoon uit de personeelslijst; functies en afspraken zoals "DI / DPL" of "werkplan A-piket" blijven als tekst bij de oefening staan.</div>
     </div>
+    ${legendaBlok}
     ${waarschuwingen.length?`<div class="post-block"><div class="eyebrow">Let op</div>${waarschuwingen.map(w=>`<div class="log-item" style="color:var(--amber);">⚠ ${w}</div>`).join('')}</div>`:''}
     ${Object.keys(perPost).length?`<div class="post-block"><div class="eyebrow">Nieuw en gewijzigd per post</div>${Object.keys(perPost).sort().map(k=>`<div class="log-item">${esc(k)}: ${perPost[k]}</div>`).join('')}</div>`:''}
     ${dv.gewijzigd.length?`<div class="post-block"><div class="eyebrow">Gewijzigd (eerste 10)</div>${lijst(dv.gewijzigd,10,g=>`<div class="log-item">${esc(g.item.datum)} · ${esc(postNaam(g.item.postId))} · ${esc(g.item.themaCode)} — ${esc(g.item.welke)}</div>`)}</div>`:''}
@@ -2664,6 +2675,16 @@ async function openOefDocImportModal(file){
     if(dv.verwijderen.length>20 && !confirm(`Let op: ${dv.verwijderen.length} oefeningen staan niet meer in dit document en worden verwijderd.\n\nIs dit het juiste, volledige document?`)) return;
     const knop = document.getElementById('btnBevestigOefDoc'); knop.disabled = true;
     try{
+      if(legendaDiff.nieuw.length){
+        knop.textContent = 'Themalijst bijwerken…';
+        const rijen = legendaDiff.nieuw.map(t=>({naam:t.naam, code:t.code, kleur:t.kleur, type:t.type, standaard_blokken:[], volgorde:t.volgorde}));
+        const { error: themaFout } = await supa.from('oefen_themas').insert(rijen);
+        if(themaFout) throw new Error('Themalijst bijwerken mislukt: '+themaFout.message);
+        legendaDiff.nieuw.forEach(t=>{
+          State.themaInfo[t.naam] = {code:t.code, kleur:t.kleur, type:t.type, blokken:[], volgorde:t.volgorde};
+          if(!State.config.themas.includes(t.naam)) State.config.themas.push(t.naam);
+        });
+      }
       const uitkomst = await voerOefDocImportUit(parsed, dv, t=>{ knop.textContent = t; });
       closeModal(); render();
       alert(`Klaar.\n\n${uitkomst.nieuw} nieuw, ${uitkomst.gewijzigd} bijgewerkt, ${uitkomst.verwijderd} verwijderd.` + (uitkomst.dagenOvergeslagen?`\n\nLet op: ${uitkomst.dagenOvergeslagen} dag(en) in de dagplanning zijn niet bijgewerkt omdat iemand anders die dag tegelijk wijzigde. Importeer het bestand nog een keer.`:''));
