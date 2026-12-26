@@ -165,8 +165,21 @@ function parseOefenplanningDocument(aoa, ctx){
         duikCodes: type==='duik' ? odDuikCodes(onderwerp) : [],
         blokkenThema: (info && info.blokken) ? info.blokken.slice() : []});
     });
-    // Elke ingevulde kolom (oefening 1, 2 of 3: H-J, L-N, P-R) is een eigen oefening, ook als de tekst gelijk is.
-    rijItems.forEach(it=>{ it.slots = [it.slot]; ruw.push(it); });
+    // Elke ingevulde kolom (oefening 1 t/m 5) is een eigen oefening, behalve dat direct naast elkaar staande kolommen
+    // met precies hetzelfde thema, onderwerp en dezelfde oefenleider één oefening worden. De kolommen zijn tijdblokken:
+    // bij een oefendag (OD ...) is kolom 1 t/m 4 blok 1 t/m 4, en een oefening die in kolom 1 en 2 staat beslaat blok 1 en 2.
+    const samen = [];
+    rijItems.forEach(it=>{
+      const vorige = samen.length ? samen[samen.length-1] : null;
+      if(vorige && it.type!=='duik' && vorige.type!=='duik' && vorige.themaCode===it.themaCode && vorige.welke===it.welke && vorige.leiding===it.leiding
+         && it.slot === vorige.slots[vorige.slots.length-1]+1){
+        vorige.slots.push(it.slot);
+        it.aanvragen.forEach(a=>{ if(!vorige.aanvragen.some(b=>JSON.stringify(b)===JSON.stringify(a))) vorige.aanvragen.push(a); });
+        return;
+      }
+      it.slots = [it.slot]; samen.push(it);
+    });
+    samen.forEach(it=>ruw.push(it));
   }
   // jaar van het document = jaar dat het vaakst voorkomt in de datums
   const perJaar = {}; ruw.forEach(x=>{ const j = x.datum.slice(0,4); perJaar[j]=(perJaar[j]||0)+1; });
@@ -176,7 +189,14 @@ function parseOefenplanningDocument(aoa, ctx){
     x.sleutel = [res.bron, x.postId, x.datum, x.piket||'-', 'r'+x.regelNr+'s'+x.slots[0]].join('|');
     // Blokken: de standaardblokken van het thema (het document noemt geen tijden).
     x.blokken = x.blokkenThema.slice();
+    // Oefendag: de kolommen zijn blok 1 t/m 4. Een oefening beslaat de blokken van haar kolommen.
+    const isOefendag = /^OD\s*\d/i.test(x.themaCode||'');
+    if(isOefendag){
+      const bl = x.slots.filter(n=>n>=1 && n<=4).map(n=>'blok'+n);
+      if(bl.length) x.blokken = bl;
+    }
     const hashDeel = [x.datum, x.postId, x.ploegId, x.themaCode, x.welke, x.leiding, x.aanvragen, x.type, x.slots];
+    if(isOefendag) hashDeel.push('blokken:'+x.blokken.join(','));   // verandert de blokindeling, dan geldt de oefening als gewijzigd
     if(x.bijz) hashDeel.push(x.bijz);   // alleen meetellen als er iets staat, zodat bestaande oefeningen zonder bijzonderheden niet als gewijzigd gelden
     x.hash = odHash(JSON.stringify(hashDeel));
   });
@@ -263,7 +283,16 @@ function odBouwWerkdocumentAoa(inv){
     (d ? metSleutel : zonder).push({o:o, item:item, d:d, piket:piket});
   });
   var postVan = function(o){ return o.post_id; };
-  metSleutel.forEach(function(x){ plaats(groep(x.o.datum, postVan(x.o), x.piket), x.item, x.d); });
+  metSleutel.forEach(function(x){
+    var g = groep(x.o.datum, postVan(x.o), x.piket);
+    // Een oefendag die meerdere blokken beslaat, staat in het document in elke bijbehorende kolom (blok 1 t/m 4).
+    var isOd = /^OD\s*\d/i.test(String((x.o.thema_code)||''));
+    var nrs = isOd && !x.o.volgorde && x.d && x.d.slot ? (x.o.blokken||[]).map(function(b){ var m = String(b).match(/^blok([1-4])$/); return m ? +m[1] : 0; }).filter(Boolean) : [];
+    if(nrs.length && x.d.slot !== nrs[0]) nrs = [];   // alleen als de oefening op haar eerste blok staat (anders: oude indeling, ongewijzigd laten)
+    if(nrs.length > 1){ nrs.forEach(function(n){ plaats(g, x.item, {regel:x.d.regel, slot:n}); }); }
+    else if(nrs.length === 1 && x.d){ plaats(g, x.item, {regel:x.d.regel, slot:nrs[0]}); }
+    else plaats(g, x.item, x.d);
+  });
   zonder.forEach(function(x){ plaats(groep(x.o.datum, postVan(x.o), x.piket), x.item, null); });
 
   var kopBoven = [], kopMid = [], kopOnder = [];
