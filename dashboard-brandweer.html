@@ -1384,6 +1384,22 @@
   var HUIDIGE_PAGINA = 1;
   var PAGINA_WISSEL_MS = 20000;
 
+  // Hartslag naar de Systeemstatus in Dagstaat: bewijst dat dit dashboard open staat en zijn gegevens kan laden.
+  // Hooguit eens per 5 minuten (bij een laadfout eens per minuut); er worden geen gegevens van de pagina meegestuurd.
+  var HARTSLAG_STAAT = "", HARTSLAG_TIJD = 0;
+  function meldHartslag(ok, fout){
+    var nu = Date.now(), staat = ok ? "ok" : "fout";
+    if(staat === HARTSLAG_STAAT && nu - HARTSLAG_TIJD < (ok ? 5*60000 : 60000)) return;
+    HARTSLAG_STAAT = staat; HARTSLAG_TIJD = nu;
+    try{
+      fetch(DAG_URL + "/rest/v1/rpc/systeem_hartslag_meld", {
+        method: "POST",
+        headers: Object.assign({"Content-Type":"application/json"}, DAG_KEY_HEADERS),
+        body: JSON.stringify({p_component:"dashboard:"+POST_ID, p_ok:!!ok, p_fout: ok ? null : String(fout||"").slice(0,200), p_details:{versie:APP_VERSIE_DATUM}})
+      }).catch(function(){});
+    }catch(e){}
+  }
+
   async function loadAndRender(){
     var grid = document.getElementById("grid");
     try{
@@ -1447,9 +1463,11 @@
 
       laatsteData = { dag:dag, personenById:personenById, postConfig:postConfig, config:config, diensten:diensten, weer:weer, wegafsluitingen:wegafsluitingen, knmiWaarschuwingen:knmiWaarschuwingen, agenda:agenda, vcVoertuigen:vcVoertuigen, vcUitvoeringenMap:vcUitvoeringenMap, duikoefeningen:duikoefeningen, mededelingen:mededelingen };
       renderHuidigePagina();
+      meldHartslag(true);
 
       document.getElementById("footerNote").textContent = "Bijgewerkt " + new Date().toLocaleTimeString("nl-NL",{hour:"2-digit",minute:"2-digit"}) + " \u00b7 ververst elke minuut \u00b7 versie " + APP_VERSIE_DATUM;
     }catch(e){
+      meldHartslag(false, e && e.message);
       grid.innerHTML = '<div class="card" style="grid-column:1/-1;"><h2>Kan niet laden</h2><div class="empty">'+escapeHtml(e.message||"Onbekende fout")+'</div></div>';
     }
   }
