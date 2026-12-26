@@ -66,7 +66,69 @@ function odMateriaalSoort(groep){
   return odNorm(groep);
 }
 // aoa = rijen van het tabblad (arrays), ctx = {posten, ploegen, themaInfo, personen}
-function parseOefenplanningDocument(aoa, ctx){
+  // ---- Legenda: tabblad "kleurcodes oefeningen" ----
+  // Leest de paren "code = naam" uit het tabblad. De kleur komt uit de celopvulling van de code-cel
+  // (alleen als SheetJS die meegeeft, dus bij XLSX.read(..., {cellStyles:true})); anders blijft de kleur leeg.
+  function odLeesLegenda(wb, XL){
+    const res = {gevonden:false, items:[]};
+    if(!wb || !XL || !XL.utils) return res;
+    const naam = (wb.SheetNames||[]).find(n=>/kleurcodes/i.test(n));
+    if(!naam) return res;
+    const ws = wb.Sheets[naam]; if(!ws) return res;
+    res.gevonden = true;
+    const ref = ws['!ref']; if(!ref) return res;
+    const bereik = XL.utils.decode_range(ref);
+    const tekst = c=>{ if(!c || c.v==null) return ''; return odNorm(c.w!=null && typeof c.v!=='string' ? c.w : c.v); };
+    const kleurVan = c=>{
+      const s = c && c.s; if(!s) return '';
+      const k = (s.fgColor && s.fgColor.rgb) || (s.bgColor && s.bgColor.rgb) || '';
+      const m = /^(?:[0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(k)); if(!m) return '';
+      const h = m[1].toUpperCase(); return (h==='000000'||h==='FFFFFF') ? '' : '#'+h;
+    };
+    const gezien = new Set();
+    for(let r=bereik.s.r; r<=bereik.e.r; r++){
+      for(let c=bereik.s.c; c<=bereik.e.c-2; c++){
+        const a = ws[XL.utils.encode_cell({r, c})];
+        const b = ws[XL.utils.encode_cell({r, c:c+1})];
+        const d = ws[XL.utils.encode_cell({r, c:c+2})];
+        const code = tekst(a), eq = tekst(b), nm = tekst(d);
+        if(code && eq==='=' && nm){
+          const sl = code.toLowerCase(); if(gezien.has(sl)) continue; gezien.add(sl);
+          res.items.push({code, naam:nm, kleur:kleurVan(a)});
+        }
+      }
+    }
+    return res;
+  }
+  // Vergelijkt de legenda met de themalijst: ontbrekende codes (worden toegevoegd) en naamverschillen (alleen gemeld).
+  function odLegendaVerschil(legenda, themaInfo){
+    const info = themaInfo || {};
+    const perCode = {}; let maxVolg = 0;
+    Object.keys(info).forEach(n=>{ const i = info[n]; if(i.code) perCode[odNorm(i.code).toLowerCase()] = n; if(typeof i.volgorde==='number' && i.volgorde<9999 && i.volgorde>maxVolg) maxVolg = i.volgorde; });
+    const namen = new Set(Object.keys(info).map(n=>n.toLowerCase()));
+    const nieuw = [], naamVerschil = [];
+    let volg = Math.max(maxVolg, 199);
+    (legenda.items||[]).forEach(it=>{
+      const sl = it.code.toLowerCase();
+      if(sl in perCode){
+        const huidig = perCode[sl];
+        if(huidig.toLowerCase()!==it.naam.toLowerCase() && huidig.toLowerCase()!==sl) naamVerschil.push({code:it.code, legenda:it.naam, lijst:huidig});
+        return;
+      }
+      let nm = it.naam; if(namen.has(nm.toLowerCase())) nm = it.naam+' ('+it.code+')';
+      namen.add(nm.toLowerCase()); volg++;
+      nieuw.push({code:it.code, naam:nm, kleur:it.kleur||'#AEAEAE', type:/^duik/i.test(it.code)?'duik':'ploeg', blokken:[], volgorde:volg});
+    });
+    return {nieuw, naamVerschil};
+  }
+  // Themalijst-kopie met de nieuwe codes erbij, zodat de import ze meteen herkent.
+  function odThemaInfoMet(themaInfo, nieuw){
+    const kopie = Object.assign({}, themaInfo||{});
+    (nieuw||[]).forEach(t=>{ kopie[t.naam] = {code:t.code, kleur:t.kleur, type:t.type, blokken:[], volgorde:t.volgorde}; });
+    return kopie;
+  }
+
+  function parseOefenplanningDocument(aoa, ctx){
   const res = {items:[], feestdagen:[], onbekendeCodes:{}, onbekendePosten:{}, onbekendePloegen:{}, materiaalGenegeerd:0, namenGekoppeld:0, namenTekst:0, rijenMetDatum:0, fout:null, bron:null, jaar:null};
   const kopIdx = aoa.findIndex(r=>Array.isArray(r) && r.some(c=>odNorm(c).toLowerCase()==='datum') && r.some(c=>odNorm(c).toLowerCase()==='piket'));
   if(kopIdx<0){ res.fout = 'Kon de koptekstrij (met "datum" en "piket") niet vinden.'; return res; }
@@ -370,6 +432,9 @@ window.odZoekPersoon = odZoekPersoon;
 window.odDuikCodes = odDuikCodes;
 window.odMateriaalSoort = odMateriaalSoort;
 window.parseOefenplanningDocument = parseOefenplanningDocument;
+window.odLeesLegenda = odLeesLegenda;
+window.odLegendaVerschil = odLegendaVerschil;
+window.odThemaInfoMet = odThemaInfoMet;
 window.vergelijkOefenplanningDocument = vergelijkOefenplanningDocument;
 window.odBouwWerkdocumentAoa = odBouwWerkdocumentAoa;
 window.odSleutelDelen = odSleutelDelen;
