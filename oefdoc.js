@@ -171,7 +171,7 @@ function parseOefenplanningDocument(aoa, ctx){
     const samen = [];
     rijItems.forEach(it=>{
       const vorige = samen.length ? samen[samen.length-1] : null;
-      if(vorige && it.type!=='duik' && vorige.type!=='duik' && vorige.themaCode===it.themaCode && vorige.welke===it.welke && vorige.leiding===it.leiding
+      if(vorige && vorige.type===it.type && vorige.themaCode===it.themaCode && vorige.welke===it.welke && vorige.leiding===it.leiding
          && it.slot === vorige.slots[vorige.slots.length-1]+1){
         vorige.slots.push(it.slot);
         it.aanvragen.forEach(a=>{ if(!vorige.aanvragen.some(b=>JSON.stringify(b)===JSON.stringify(a))) vorige.aanvragen.push(a); });
