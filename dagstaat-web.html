@@ -2682,6 +2682,7 @@ async function voerOefDocImportUit(parsed, dv, melding){
       oefenleiders:it.oefenleiders, leidingTekst:it.leiding, materiaalAanvragen:it.aanvragen, bronHash:it.hash});
     if(it.bijz) ex.bijzonderheden = it.bijz;   // alleen overschrijven als het document er iets over zegt
     if(codeGewijzigd){ ex.vorm = it.vorm; ex.blokken = it.blokken.slice(); }
+    else if(/^OD\s*\d/i.test(it.themaCode||'')) ex.blokken = it.blokken.slice();   // oefendag: blokken volgen de kolommen in het document
     wijzigPloeg.push(ex);
   });
   const verwijderPloeg = dv.verwijderen.filter(v=>v.soort==='ploeg').map(v=>v.rij);
