@@ -1187,6 +1187,7 @@
         leiding_tekst:it.leiding||null, materiaal_aanvragen:it.aanvragen, bron_hash:it.hash };
       if(it.bijz) upd.bijzonderheden=it.bijz;
       if(rij.thema_code!==it.themaCode){ upd.vorm=it.vorm; upd.blokken=it.blokken.slice(); }
+      else if(/^OD\s*\d/i.test(it.themaCode||"")) upd.blokken=it.blokken.slice();   // oefendag: blokken volgen de kolommen in het document
       wijzP.push({id:rij.id, upd:upd, blokkenNa:(upd.blokken||rij.blokken||[]), ploegNa:it.ploegId});
     });
     var verwijderP=dv.verwijderen.filter(function(v){return v.soort==="ploeg";}).map(function(v){return v.rij;});
