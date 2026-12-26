@@ -1404,7 +1404,8 @@
       var plaatsenFilter = (PLAATSEN_PER_POST[POST_ID]||[]).map(function(p){ return "plaats.ilike."+p; }).join(",");
       var wegP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "wegafsluitingen?select=*&and=("+datumFilter+",or("+plaatsenFilter+"))&order=created_at.desc&limit=10");
       var knmiP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "knmi_waarschuwingen?select=*&provincie=eq.Gelderland");
-      var agendaP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "kazerne_agenda?select=*&post_id=eq."+POST_ID+"&order=start_tijd.asc");
+      // Afspraken die de oefenplanning zelf naar Outlook heeft gezet (marker "Oefenplanning-ID:") komen via de agenda-import terug; die tonen we niet dubbel.
+      var agendaP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "kazerne_agenda?select=*&post_id=eq."+POST_ID+"&order=start_tijd.asc").then(function(r){return Array.isArray(r)?r.filter(function(a){return !/Oefenplanning-ID:/.test((a&&a.omschrijving)||"");}):r;});
       var vcVoertuigenP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "voertuigcontrole_voertuigen?select=*&post_id=eq."+POST_ID+"&actief=eq.true&order=volgorde.asc");
       var duikoefeningenP = POST_ID==='post2' ? sbSelect(DAG_URL, DAG_KEY_HEADERS, "dashboard_duikoefeningen?select=*") : Promise.resolve([]);
       var mededelingenP = sbSelect(DAG_URL, DAG_KEY_HEADERS, "dashboard_mededelingen?select=*");
