@@ -27,6 +27,8 @@
   .rooster td{vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--border);}
   .rooster tr:nth-child(even) td{background:rgba(255,255,255,0.015);}
   .datum-cel{font-weight:700;font-size:13px;white-space:nowrap;}
+  .oef-wanneer{font-size:12px;color:var(--text-muted);margin:2px 0 4px;}
+  .badge.duik{background:#e0f2fe;color:#075985;}
   .datum-cel .weekdag{display:block;font-weight:400;font-size:11px;color:var(--text-muted);text-transform:capitalize;}
   .leeg-cel{color:var(--text-muted);font-size:12px;}
 
@@ -101,7 +103,10 @@
     }
     var vormLabel = o.vorm==="theorie" ? "Theorie" : (o.vorm==="gemengd" ? "Th./Pr." : "Praktijk");
     return '<div class="oef-kaart">'
-      + '<div class="oef-top"><span class="badge '+o.oefenleidingType+'">'+(o.oefenleidingType==="extern"?"Extern":"Intern")+'</span><span class="badge vorm">'+vormLabel+'</span></div>'
+      + '<div class="oef-top">'
+      + (o.soort==="duik" ? '<span class="badge duik">Duik</span>' : '<span class="badge '+o.oefenleidingType+'">'+(o.oefenleidingType==="extern"?"Extern":"Intern")+'</span><span class="badge vorm">'+vormLabel+'</span>')
+      + '</div>'
+      + ((o.tijd||o.ploegNaam) ? '<div class="oef-wanneer">'+(o.tijd?'<strong>'+escapeHtml(o.tijd)+'</strong>':'')+(o.tijd&&o.blokken&&o.blokken.length?' · '+escapeHtml(o.blokken.join(", ")):'')+(o.ploegNaam?(o.tijd?' · ':'')+escapeHtml(o.ploegNaam):'')+'</div>' : '')
       + (o.thema ? '<div class="oef-thema">'+escapeHtml(o.thema)+'</div>' : '')
       + (o.omschrijving ? '<div class="oef-tekst">'+escapeHtml(o.omschrijving)+'</div>' : '')
       + materialenHtml
