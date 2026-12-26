@@ -2614,7 +2614,7 @@ async function openOefDocImportModal(file){
     const naam = wb.SheetNames.find(n=>/oefenplanning|oefenjaar/i.test(n)) || wb.SheetNames[0];
     aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:'', cellDates:true});
   }catch(err){ alert('Kon het bestand niet lezen: '+err.message); return; }
-  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:odThemaInfoMet(State.themaInfo||{}, legendaDiff.nieuw), personen:State.personen, genereerEmail});
+  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:(typeof odThemaInfoMet==='function'?odThemaInfoMet(State.themaInfo||{}, legendaDiff.nieuw):(State.themaInfo||{})), personen:State.personen, genereerEmail});
   if(parsed.fout){ alert('Dit lijkt niet het oefenplanning-document: '+parsed.fout); return; }
   let bestaandPloeg, bestaandDuik;
   try{
