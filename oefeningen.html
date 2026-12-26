@@ -1127,7 +1127,7 @@
 
   // ---------- Excel inladen ----------
   document.getElementById("btnImport").addEventListener("click",function(){ document.getElementById("importBestand").value=""; document.getElementById("importBestand").click(); });
-  document.getElementById("importBestand").addEventListener("change",function(){ if(this.files[0]) importeer(this.files[0]); });
+  document.getElementById("importBestand").addEventListener("change",function(){ var f=this.files[0]; this.value=""; if(f) importeer(f).catch(function(err){ console.error(err); alert("Het inlezen is mislukt: "+(err&&err.message||err)+"\n\nTip: ververs de pagina met Ctrl+F5 en controleer dat de nieuwste oefdoc.js is geüpload."); }); });
   function oefVanDb(r){ return {id:r.id, datum:r.datum, postId:r.post_id, ploegId:r.ploeg_id, thema:r.thema, welkeOefening:r.welke_oefening, themaCode:r.thema_code||"",
     bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null, blokken:r.blokken||[], vorm:r.vorm, raw:r}; }
   async function haalBron(tabel){
@@ -1144,12 +1144,12 @@
     var aoa, legendaDiff={nieuw:[],naamVerschil:[]};
     try{
       var wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true,cellStyles:true});
-      try{ var lg=odLeesLegenda(wb,XLSX); if(lg.gevonden) legendaDiff=odLegendaVerschil(lg,S.themaInfo); }catch(e){ console.warn("legenda niet gelezen",e); }
+      try{ var lg=(typeof odLeesLegenda==="function")?odLeesLegenda(wb,XLSX):{gevonden:false}; if(lg.gevonden) legendaDiff=odLegendaVerschil(lg,S.themaInfo); }catch(e){ console.warn("legenda niet gelezen",e); }
       var naam=wb.SheetNames.find(function(n){return /^oefenplanning|oefenjaar/i.test(n);}) || wb.SheetNames.find(function(n){return /oefenplanning/i.test(n);}) || wb.SheetNames[0];
       aoa=XLSX.utils.sheet_to_json(wb.Sheets[naam],{header:1,defval:"",cellDates:true});
     }catch(err){ alert("Kon het bestand niet lezen: "+err.message); return; }
     var parsed=parseOefenplanningDocument(aoa,{posten:S.posten.map(function(p){return {id:p.id,naam:p.naam};}), ploegen:S.ploegen.map(function(p){return {id:p.id,naam:p.naam,postId:p.post_id};}),
-      themaInfo:odThemaInfoMet(S.themaInfo,legendaDiff.nieuw), personen:[]});
+      themaInfo:(typeof odThemaInfoMet==="function"?odThemaInfoMet(S.themaInfo,legendaDiff.nieuw):S.themaInfo), personen:[]});
     if(parsed.fout){ alert("Dit lijkt niet het oefenplanning-document: "+parsed.fout); return; }
     var bestaandPloeg, bestaandDuik;
     try{ bestaandPloeg=(await haalBron("oefeningen")).map(oefVanDb); bestaandDuik=await haalBron("duik_oefeningen"); }
