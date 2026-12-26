@@ -199,6 +199,13 @@
             f:{ periode:"12m", jaarplan:true, zondag:true, spiegel:true, van:"", tot:"", post:"", ploeg:"", thema:"", soort:"", zoek:"" } };
 
   // ---------- helpers ----------
+  var AGENDA_POSTEN=["post1","post2","post3"];
+  function agendaStandaard(){ return S.agendaKolommen ? {agenda_publiceren:true, aangemaakt_door:S.ikNaam||null} : {}; }
+  function agendaPostenHtml(postId, gekozen){
+    var andere=S.posten.filter(function(p){return AGENDA_POSTEN.indexOf(p.id)>=0 && p.id!==postId;});
+    return (AGENDA_POSTEN.indexOf(postId)>=0?"":'<div class="hint">Deze post heeft geen eigen kazerneagenda; kies minstens één post hieronder.</div>')
+      +(andere.length?'<div class="hint">Ook in de kazerneagenda van:</div>'+andere.map(function(p){return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px;"><input type="checkbox" class="fmAgPost" value="'+esc(p.id)+'"'+((gekozen||[]).indexOf(p.id)>=0?" checked":"")+'> '+esc(p.naam)+'</label>';}).join(""):"");
+  }
   function linksVan(bijl){ return (bijl||[]).filter(function(b){return b&&b.type==="link"&&/^https:\/\/[^\s]+$/i.test(b.url||"");}); }
   function documentenHtml(e){
     var bron=e.soort==="ploeg"?e.raw:(e.raw.oefening_id?S.oef.filter(function(x){return x.id===e.raw.oefening_id;})[0]:null);
@@ -290,6 +297,7 @@
     var q=await Promise.all([ haalAlles("oefeningen"), haalAlles("duik_oefeningen"),
       supa.from("oefen_themas").select("*").order("volgorde"), supa.from("posten").select("id,naam"), supa.from("ploegen").select("id,naam,post_id") ]);
     for(var i=2;i<q.length;i++) if(q[i].error) throw q[i].error;
+    S.agendaKolommen = !!(q[0] && q[0].length && ('agenda_publiceren' in q[0][0]));
     S.oef=q[0]; S.duik=q[1]; S.themas=q[2].data||[]; S.posten=q[3].data||[]; S.ploegen=q[4].data||[];
     S.themaInfo={}; S.themas.forEach(function(t){ S.themaInfo[t.naam]={code:t.code||"",kleur:t.kleur||"",type:t.type||"ploeg",blokken:t.standaard_blokken||[],volgorde:t.volgorde==null?9999:t.volgorde}; });
     var volg={noord:1,zuid:2,ede:3};
@@ -670,6 +678,7 @@
       vorm:o.vorm||null, ruimte_gereserveerd:false, oefenleiding_type:o.oefenleiding_type||"intern", oefenleiders:JSON.parse(JSON.stringify(o.oefenleiders||[])),
       blokken:(doel.ploegId?(o.blokken||[]).slice():[]), bijzonderheden:o.bijzonderheden||null, materialen:JSON.parse(JSON.stringify(o.materialen||[])), bijlagen:JSON.parse(JSON.stringify(o.bijlagen||[])),
       thema_code:o.thema_code||null, leiding_tekst:o.leiding_tekst||null, materiaal_aanvragen:[] };
+    if(S.agendaKolommen) Object.assign(rij2, agendaStandaard(), {start_tijd:o.start_tijd||null, eind_tijd:o.eind_tijd||null, locatie:o.locatie||null, agenda_posten:(o.agenda_posten||[]).slice()});
     if(vol) rij2.volgorde=vol;
     var r2=await supa.from("oefeningen").insert(rij2); if(r2.error) throw r2.error;
     S.oef.push(rij2); return {tabel:"oefeningen", rij:rij2};
@@ -929,6 +938,13 @@
       +'<div id="fmCodesBlok" class="veld hidden"><label>Duikcodes (gescheiden door komma’s)</label><input type="text" id="fmCodes" placeholder="BRW-BWD.01, BRW-BWD.02" value="'+esc(e&&e.codes?e.codes.join(", "):"")+'"></div>'
       +'<div class="veld"><label>Oefenleider / instructeur</label><input type="text" id="fmLeiding" value="'+esc(e?e.leiding:(voor&&voor.catalogus&&voor.catalogus.uitwerking?voor.catalogus.uitwerking:""))+'"></div>'
       +'<div id="fmBijzBlok" class="veld"><label>Bijzonderheden</label><textarea id="fmBijz">'+esc(e?e.bijz:(voor&&voor.catalogus&&voor.catalogus.materiaal?"Materiaal: "+voor.catalogus.materiaal:""))+'</textarea></div>'
+      +(S.agendaKolommen ? '<div id="fmAgendaBlok" class="veld" style="border:1px solid #2E3843;border-radius:8px;padding:10px 12px;"><label>Kazerneagenda (Outlook)</label>'
+        +'<label style="display:flex;gap:8px;align-items:center;margin:4px 0;"><input type="checkbox" id="fmAgenda"'+((!e||(e.raw&&e.raw.agenda_publiceren))?" checked":"")+'> Toevoegen aan kazerneagenda</label>'
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><div class="veld" style="flex:1;min-width:110px;"><label>Begintijd</label><input type="time" id="fmStart" value="'+esc(e&&e.raw&&e.raw.start_tijd?String(e.raw.start_tijd).slice(0,5):"")+'"></div>'
+        +'<div class="veld" style="flex:1;min-width:110px;"><label>Eindtijd</label><input type="time" id="fmEind" value="'+esc(e&&e.raw&&e.raw.eind_tijd?String(e.raw.eind_tijd).slice(0,5):"")+'"></div>'
+        +'<div class="veld" style="flex:2;min-width:160px;"><label>Locatie</label><input type="text" id="fmLocatie" value="'+esc(e&&e.raw&&e.raw.locatie?e.raw.locatie:"")+'"></div></div>'
+        +'<div class="hint">Zonder tijden: dagvullende afspraak (vrij, geen oefenuren). Vul beide tijden in of geen van beide. Eindtijd vóór begintijd = einde volgende dag.</div>'
+        +'<div id="fmAgendaPosten"></div></div>' : '')
       +'<div class="hint" id="fmHint"></div>'
       +'<div class="modal-knoppen"><button class="btn" id="fmAnnuleer">Annuleren</button><button class="btn btn-primary" id="fmOpslaan">Opslaan</button></div></div></div>';
     document.getElementById("modalHouder").innerHTML=h;
@@ -936,6 +952,7 @@
       var s = e ? e.soort : document.getElementById("fmSoort").value;
       document.getElementById("fmPloegBlok").classList.toggle("hidden", s==="duik");
       document.getElementById("fmBijzBlok").classList.toggle("hidden", s==="duik");
+      var ab=document.getElementById("fmAgendaBlok"); if(ab) ab.classList.toggle("hidden", s==="duik");
       document.getElementById("fmCodesBlok").classList.toggle("hidden", s!=="duik");
       document.getElementById("fmOnderwerpLabel").textContent = s==="duik" ? "Omschrijving" : "Onderwerp";
       if(!e){ document.getElementById("fmThema").innerHTML=themaOpties(s,(s==="ploeg"&&voor&&voor.catalogus)?themaVoorCode(voor.catalogus.thema_code):""); }
@@ -960,6 +977,12 @@
       document.getElementById("fmPost").addEventListener("change", vul);
     })();
     document.getElementById("fmPost").addEventListener("change", function(){ document.getElementById("fmPloeg").innerHTML=ploegOpties(this.value,""); });
+    (function agendaPosten(){
+      var w=document.getElementById("fmAgendaPosten"); if(!w) return;
+      var gekozen=(e&&e.raw&&e.raw.agenda_posten)||[];
+      function vul(){ var nu=[].slice.call(w.querySelectorAll(".fmAgPost:checked")).map(function(x){return x.value;}); w.innerHTML=agendaPostenHtml(document.getElementById("fmPost").value, w.dataset.klaar?nu:gekozen); w.dataset.klaar="1"; }
+      vul(); document.getElementById("fmPost").addEventListener("change", vul);
+    })();
     if(!e && voor && voor.soort){ document.getElementById("fmSoort").value=voor.soort; }
     pasSoortToe();
     document.getElementById("fmAnnuleer").onclick=sluitModal;
@@ -973,9 +996,19 @@
       var themaNaam=document.getElementById("fmThema").value, onderwerp=document.getElementById("fmOnderwerp").value.trim();
       var leiding=document.getElementById("fmLeiding").value.trim();
       if(!datum || !postId){ toast("Vul datum en post in."); knop.disabled=false; return; }
+      var agenda=null;
+      if(soort==="ploeg" && S.agendaKolommen){
+        var st=document.getElementById("fmStart").value||null, ei=document.getElementById("fmEind").value||null;
+        if(!!st!==!!ei){ toast("Vul zowel begin- als eindtijd in, of laat beide leeg (dan wordt het een dagvullende afspraak)."); knop.disabled=false; return; }
+        if(st && st===ei){ toast("Begin- en eindtijd zijn gelijk."); knop.disabled=false; return; }
+        var extra=[].slice.call(document.querySelectorAll("#fmAgendaPosten .fmAgPost:checked")).map(function(x){return x.value;}).filter(function(x){return x!==postId;});
+        var aan=document.getElementById("fmAgenda").checked;
+        if(aan && AGENDA_POSTEN.indexOf(postId)<0 && !extra.length){ toast("Deze post heeft geen eigen kazerneagenda: kies minstens één post, of zet het vinkje uit."); knop.disabled=false; return; }
+        agenda={agenda_publiceren:aan, start_tijd:st, eind_tijd:ei, locatie:document.getElementById("fmLocatie").value.trim()||null, agenda_posten:extra};
+      }
       var volgorde=null;   // plek alleen meenemen als datum, post en ploeg nog zijn zoals in de aangeklikte cel
       if(!e && voor && voor.volgorde && S.heeftVolgorde && datum===voor.datum && postId===voor.postId && (soort==="duik" ? !voor.ploegId : (document.getElementById("fmPloeg").value||null)===(voor.ploegId||null))) volgorde=voor.volgorde;
-      if(soort==="ploeg") await opslaanPloeg(e, {volgorde:volgorde, datum:datum, postId:postId, ploegId:document.getElementById("fmPloeg").value||null, themaNaam:themaNaam, onderwerp:onderwerp, leiding:leiding, bijz:document.getElementById("fmBijz").value.trim()});
+      if(soort==="ploeg") await opslaanPloeg(e, {volgorde:volgorde, datum:datum, postId:postId, ploegId:document.getElementById("fmPloeg").value||null, themaNaam:themaNaam, onderwerp:onderwerp, leiding:leiding, bijz:document.getElementById("fmBijz").value.trim(), agenda:agenda});
       else await opslaanDuik(e, {volgorde:volgorde, datum:datum, postId:postId, thema:themaNaam, onderwerp:onderwerp, leiding:leiding, codes:document.getElementById("fmCodes").value.split(",").map(function(x){return x.trim();}).filter(Boolean)});
       sluitModal(); render();
     }catch(err){ console.error(err); toast("Opslaan mislukt: "+(err.message||err)); knop.disabled=false; }
@@ -988,6 +1021,7 @@
         vorm:vormVan(code, v.themaNaam), ruimte_gereserveerd:false, oefenleiding_type:"intern", oefenleiders:[], blokken:(v.ploegId?(info.blokken||[]).slice():[]),
         bijzonderheden:v.bijz||null, materialen:[], bijlagen:[], thema_code:code||null, leiding_tekst:v.leiding||null, materiaal_aanvragen:[] };
       if(v.volgorde) rij.volgorde=v.volgorde;
+      if(v.agenda){ Object.assign(rij, v.agenda, {aangemaakt_door:S.ikNaam||null}); }
       var r=await supa.from("oefeningen").insert(rij); if(r.error) throw r.error;
       S.oef.push(rij);
       if(rij.ploeg_id && rij.blokken.length) await zetInWachtrij([rij.id]);
@@ -999,6 +1033,7 @@
     var themaGewijzigd = o.thema!==v.themaNaam;
     wijzig.datum=v.datum; wijzig.post_id=v.postId; wijzig.ploeg_id=v.ploegId; wijzig.thema=v.themaNaam; wijzig.welke_oefening=v.onderwerp||null;
     wijzig.leiding_tekst=v.leiding||null; wijzig.bijzonderheden=v.bijz||null;
+    if(v.agenda) Object.assign(wijzig, v.agenda);
     if(themaGewijzigd){ wijzig.thema_code=code||null; wijzig.vorm=vormVan(code, v.themaNaam); }
     var wasGeplaatst=(o.blokken||[]).length>0, herplaatsen=false;
     if(wasGeplaatst && (verplaatst)){
@@ -1170,6 +1205,7 @@
     var k=0;
     for(var i=0;i<opruim.length;i++){ melding("Planning opruimen "+(++k)+" van "+opruim.length+"…"); var o=opruim[i]; await planningAanpassen(o.postId,o.datum,o.id,{tekst:o.tekst,blokken:o.blokken,typeId:"t-oef"},"weg"); }
     melding("Oefeningen opslaan…");
+    if(S.agendaKolommen) nieuwP.forEach(function(r){ Object.assign(r, agendaStandaard()); });
     for(var a=0;a<nieuwP.length;a+=200){ var r1=await supa.from("oefeningen").insert(nieuwP.slice(a,a+200)); if(r1.error) throw r1.error; }
     for(var b=0;b<wijzP.length;b++){ var r2=await supa.from("oefeningen").update(wijzP[b].upd).eq("id",wijzP[b].id); if(r2.error) throw r2.error; }
     for(var c=0;c<verwijderP.length;c+=200){ var r3=await supa.from("oefeningen").delete().in("id",verwijderP.slice(c,c+200).map(function(x){return x.id;})); if(r3.error) throw r3.error; }
