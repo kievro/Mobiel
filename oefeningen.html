@@ -1141,14 +1141,15 @@
   async function importeer(file){
     if(typeof parseOefenplanningDocument!=="function"){ alert("Het bestand oefdoc.js is niet geladen. Zet oefdoc.js in dezelfde map als deze pagina."); return; }
     if(!Object.keys(S.themaInfo).some(function(n){return S.themaInfo[n].code;})){ alert("De themalijst bevat nog geen codes. Voer eerst sql-oefenplanning/1-oefenplanning-document.sql uit."); return; }
-    var aoa;
+    var aoa, legendaDiff={nieuw:[],naamVerschil:[]};
     try{
-      var wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+      var wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true,cellStyles:true});
+      try{ var lg=odLeesLegenda(wb,XLSX); if(lg.gevonden) legendaDiff=odLegendaVerschil(lg,S.themaInfo); }catch(e){ console.warn("legenda niet gelezen",e); }
       var naam=wb.SheetNames.find(function(n){return /^oefenplanning|oefenjaar/i.test(n);}) || wb.SheetNames.find(function(n){return /oefenplanning/i.test(n);}) || wb.SheetNames[0];
       aoa=XLSX.utils.sheet_to_json(wb.Sheets[naam],{header:1,defval:"",cellDates:true});
     }catch(err){ alert("Kon het bestand niet lezen: "+err.message); return; }
     var parsed=parseOefenplanningDocument(aoa,{posten:S.posten.map(function(p){return {id:p.id,naam:p.naam};}), ploegen:S.ploegen.map(function(p){return {id:p.id,naam:p.naam,postId:p.post_id};}),
-      themaInfo:S.themaInfo, personen:[]});
+      themaInfo:odThemaInfoMet(S.themaInfo,legendaDiff.nieuw), personen:[]});
     if(parsed.fout){ alert("Dit lijkt niet het oefenplanning-document: "+parsed.fout); return; }
     var bestaandPloeg, bestaandDuik;
     try{ bestaandPloeg=(await haalBron("oefeningen")).map(oefVanDb); bestaandDuik=await haalBron("duik_oefeningen"); }
@@ -1168,6 +1169,10 @@
       +(dv.verleden?'<div>'+dv.verleden+' liggen in het verleden en blijven ongemoeid.</div>':"")
       +'<div>'+parsed.feestdagen.length+' feestdag(en) herkend (niet als oefening ingelezen).</div>'
       +'<div class="hint">Nieuwe of gewijzigde ploegoefeningen met standaard tijdblokken worden daarna in Dagstaat in de dagplanning gezet (Oefenrooster → Nu plaatsen).</div></div>'
+      +((legendaDiff.nieuw.length||legendaDiff.naamVerschil.length)?'<div class="blok"><div class="kop">Themalijst (tabblad kleurcodes)</div>'
+        +(legendaDiff.nieuw.length?'<div>🆕 <strong>'+legendaDiff.nieuw.length+'</strong> code(s) staan nog niet in de themalijst en worden bij het inladen toegevoegd: '+esc(legendaDiff.nieuw.slice(0,12).map(function(t){return t.code;}).join(", "))+(legendaDiff.nieuw.length>12?' … en '+(legendaDiff.nieuw.length-12)+' meer':'')+'.</div>':'')
+        +(legendaDiff.naamVerschil.length?'<div>ℹ️ '+legendaDiff.naamVerschil.length+' code(s) heten in het tabblad anders dan in de themalijst (niet aangepast): '+esc(legendaDiff.naamVerschil.slice(0,5).map(function(v){return v.code+": “"+v.legenda+"” ↔ “"+v.lijst+"”";}).join("; "))+(legendaDiff.naamVerschil.length>5?' …':'')+'.</div>':'')
+        +'</div>':"")
       +(w.length?'<div class="blok"><div class="kop">Let op</div>'+w.map(function(x){return '<div class="waarschuw">⚠ '+x+'</div>';}).join("")+'</div>':"")
       +(dv.gewijzigd.length?'<div class="blok"><div class="kop">Gewijzigd (eerste 10)</div>'+lijst(dv.gewijzigd,10,function(g){return '<div>'+esc(g.item.datum)+' · '+esc(postNaam(g.item.postId))+' · '+esc(g.item.themaCode)+' — '+esc(g.item.welke)+'</div>';})+'</div>':"")
       +(dv.verwijderen.length?'<div class="blok"><div class="kop">Worden verwijderd (eerste 10)</div>'+lijst(dv.verwijderen,10,function(v){return '<div>'+esc(v.rij.datum)+' · '+esc(v.soort)+' · '+esc(v.reden)+'</div>';})+'</div>':"")
@@ -1178,6 +1183,12 @@
       if(dv.verwijderen.length>20 && !confirm("Let op: "+dv.verwijderen.length+" oefeningen staan niet meer in dit document en worden verwijderd.\n\nIs dit het juiste, volledige document?")) return;
       var knop=document.getElementById("imGo"); knop.disabled=true;
       try{
+        if(legendaDiff.nieuw.length){
+          knop.textContent="Themalijst bijwerken…";
+          var tr=await supa.from("oefen_themas").insert(legendaDiff.nieuw.map(function(t){return {naam:t.naam,code:t.code,kleur:t.kleur,type:t.type,standaard_blokken:[],volgorde:t.volgorde};}));
+          if(tr.error) throw new Error("Themalijst bijwerken mislukt: "+tr.error.message);
+          legendaDiff.nieuw.forEach(function(t){ S.themaInfo[t.naam]={code:t.code,kleur:t.kleur,type:t.type,blokken:[],volgorde:t.volgorde}; });
+        }
         var res=await voerImportUit(parsed, dv, function(t){ knop.textContent=t; });
         sluitModal(); render();
         alert("Klaar.\n\n"+res.nieuw+" nieuw, "+res.gewijzigd+" bijgewerkt, "+res.verwijderd+" verwijderd."+(res.wachtrij?"\n\n"+res.wachtrij+" ploegoefening(en) moeten nog in de dagplanning worden gezet: open Dagstaat → Oefenrooster → Nu plaatsen.":""));
