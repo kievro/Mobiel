@@ -115,7 +115,7 @@
     var d = new Date(VENSTER_VANAF+"T00:00:00");
     var tot = new Date(VENSTER_TOT+"T00:00:00");
     while(d <= tot){
-      if(d.getDay() !== 0) datums.push(d.toISOString().slice(0,10)); // 0 = zondag
+      if(d.getDay() !== 0) datums.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); // 0 = zondag; lokale datum (toISOString schuift een dag op in Nederland)
       d.setDate(d.getDate()+1);
     }
     return datums;
