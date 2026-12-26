@@ -7562,13 +7562,23 @@ function renderSettings(){
       const { data, error } = await supa.from('wegafsluitingen').select('*').order('created_at', {ascending:false});
       if(error){ lijstEl.innerHTML = `<div class="empty-hint">Kon niet laden: ${esc(error.message)}</div>`; return; }
       if(!data.length){ lijstEl.innerHTML = `<div class="empty-hint">Nog geen wegafsluitingen toegevoegd.</div>`; return; }
-      lijstEl.innerHTML = data.map(w=>{
+      // Standaard alleen wat nu geldt (zoals op het dashboard): zonder einddatum, of einddatum vandaag of later.
+      const vandaagStr = fmtKey(new Date());
+      const actueel = w=> !w.eind_datum || String(w.eind_datum).slice(0,10) >= vandaagStr;
+      const toonVerlopen = !!State.toonVerlopenWegafsluitingen;
+      const verlopenAantal = data.filter(w=>!actueel(w)).length;
+      const zichtbaar = toonVerlopen ? data : data.filter(actueel);
+      const kop = `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 0 10px;"><input type="checkbox" id="wegToonVerlopen" ${toonVerlopen?'checked':''}> Toon ook verlopen afsluitingen (${verlopenAantal})</label>`
+        + (zichtbaar.length ? '' : `<div class="empty-hint">Geen actuele wegafsluitingen.</div>`);
+      lijstEl.innerHTML = kop + zichtbaar.map(w=>{
         const periode = [w.start_datum, w.eind_datum].filter(Boolean).join(' t/m ');
         return `<div class="editrow">
           <span style="flex:1;"><strong>${esc(w.plaats)}</strong>${w.straat?' — '+esc(w.straat):''}${periode?' · '+esc(periode):''}${w.omschrijving?'<br><span class="hint">'+esc(w.omschrijving)+'</span>':''}</span>
           <button type="button" class="btn small ghost" data-action="verwijderWegafsluiting" data-id="${w.id}">✕ Verwijderen</button>
         </div>`;
       }).join('');
+      const toggle = document.getElementById('wegToonVerlopen');
+      if(toggle) toggle.addEventListener('change', ()=>{ State.toonVerlopenWegafsluitingen = toggle.checked; laadWegafsluitingen(); });
       lijstEl.querySelectorAll('[data-action="verwijderWegafsluiting"]').forEach(btn=>{
         btn.addEventListener('click', async ()=>{
           if(!confirm('Deze wegafsluiting verwijderen?')) return;
