@@ -128,6 +128,58 @@ function odMateriaalSoort(groep){
     return kopie;
   }
 
+  // ---- Status van de Outlook-synchronisatie per oefening (en per post) ----
+  // o: oefening (camelCase of kolomnamen); ks: koppelingsrijen van deze oefening; actief: hoofdschakelaar.
+  // Vier toestanden: ok (gesynchroniseerd), wacht (wacht op synchronisatie), fout (synchronisatiefout), uit (publicatie uitgeschakeld).
+  function odAgendaStatus(o, ks, actief){
+    const hoofd = o.postId || o.post_id;
+    const pub = o.agendaPubliceren!==undefined ? !!o.agendaPubliceren : !!o.agenda_publiceren;
+    const extra = o.agendaPosten || o.agenda_posten || [];
+    const geldig = ['post1','post2','post3'];
+    const doel = pub ? [hoofd].concat(extra).filter((p,i,a)=>geldig.includes(p) && a.indexOf(p)===i) : [];
+    const perPost = {}; (ks||[]).forEach(k=>{ perPost[k.post_id] = k; });
+    const nu = new Date(), vandaag = nu.getFullYear()+'-'+String(nu.getMonth()+1).padStart(2,'0')+'-'+String(nu.getDate()).padStart(2,'0');
+    const posten = [];
+    new Set(doel.concat(Object.keys(perPost))).forEach(p=>{
+      const k = perPost[p], gewenst = doel.includes(p);
+      let st, tekst;
+      if(k && k.status==='fout'){ st='fout'; tekst='Synchronisatiefout'+(k.laatste_fout?': '+k.laatste_fout:''); }
+      else if(k && (!gewenst || k.gewenst===false || k.status==='verwijderen')){ st='wacht'; tekst='Wordt uit Outlook verwijderd'; }
+      else if(!gewenst){ return; }
+      else if(!k){
+        if(String(o.datum||'') < vandaag){ st='uit'; tekst='Verleden: niet gepubliceerd'; }
+        else { st = actief ? 'wacht' : 'uit'; tekst = actief ? 'Wacht op synchronisatie' : 'Wacht in de wachtrij; publiceren staat uit (hoofdschakelaar)'; }
+      }
+      else if(k.status==='gesynchroniseerd' && (k.gewenste_hash==null || k.gewenste_hash===k.laatste_hash)){
+        st='ok'; tekst='Gesynchroniseerd met Outlook'+(k.laatste_sync?' ('+new Date(k.laatste_sync).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+')':'');
+      }
+      else { st = actief ? 'wacht' : 'uit'; tekst = actief ? 'Wacht op synchronisatie' : 'Wacht in de wachtrij; publiceren staat uit (hoofdschakelaar)'; }
+      posten.push({post_id:p, status:st, tekst});
+    });
+    if(!posten.length) posten.push({post_id:hoofd, status:'uit', tekst: pub ? 'Verleden: niet gepubliceerd' : 'Publicatie uitgeschakeld voor deze oefening'});
+    const rang = {fout:0, wacht:1, uit:2, ok:3};
+    const totaal = posten.slice().sort((a,b)=>rang[a.status]-rang[b.status])[0].status;
+    return {posten, totaal};
+  }
+  const OD_ST_ICOON = {ok:'✓', wacht:'⏳', fout:'⚠', uit:'⊘'};
+  const OD_ST_KORT = {ok:'Outlook', wacht:'Wacht', fout:'Fout', uit:'Uit'};
+  function odAgendaBadgeHtml(o, ks, actief, postNaamFn, escFn){
+    const e = escFn || (x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
+    const pn = postNaamFn || (id=>id);
+    const kort = id=>{ const n = String(pn(id)||id); const w = n.split(/\s+/); return w[w.length-1]; };
+    const r = odAgendaStatus(o, ks, actief);
+    const regels = r.posten.map(p=>pn(p.post_id)+': '+p.tekst).join('\n');
+    const label = r.posten.length===1
+      ? OD_ST_ICOON[r.totaal]+' '+OD_ST_KORT[r.totaal]
+      : r.posten.map(p=>e(kort(p.post_id))+' '+OD_ST_ICOON[p.status]).join(' · ');
+    return '<span class="oef-agendabadge '+r.totaal+'" title="'+e(regels)+'">📅 '+label+'</span>';
+  }
+  function odAgendaStatusRegelsHtml(o, ks, actief, postNaamFn, escFn){
+    const e = escFn || (x=>String(x));
+    const pn = postNaamFn || (id=>id);
+    return odAgendaStatus(o, ks, actief).posten.map(p=>'<div class="ag-regel '+p.status+'">'+OD_ST_ICOON[p.status]+' <strong>'+e(pn(p.post_id))+'</strong>: '+e(p.tekst)+'</div>').join('');
+  }
+
   function parseOefenplanningDocument(aoa, ctx){
   const res = {items:[], feestdagen:[], onbekendeCodes:{}, onbekendePosten:{}, onbekendePloegen:{}, materiaalGenegeerd:0, namenGekoppeld:0, namenTekst:0, rijenMetDatum:0, fout:null, bron:null, jaar:null};
   const kopIdx = aoa.findIndex(r=>Array.isArray(r) && r.some(c=>odNorm(c).toLowerCase()==='datum') && r.some(c=>odNorm(c).toLowerCase()==='piket'));
@@ -433,6 +485,9 @@ window.odDuikCodes = odDuikCodes;
 window.odMateriaalSoort = odMateriaalSoort;
 window.parseOefenplanningDocument = parseOefenplanningDocument;
 window.odLeesLegenda = odLeesLegenda;
+window.odAgendaStatus = odAgendaStatus;
+window.odAgendaBadgeHtml = odAgendaBadgeHtml;
+window.odAgendaStatusRegelsHtml = odAgendaStatusRegelsHtml;
 window.odLegendaVerschil = odLegendaVerschil;
 window.odThemaInfoMet = odThemaInfoMet;
 window.vergelijkOefenplanningDocument = vergelijkOefenplanningDocument;
