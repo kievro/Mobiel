@@ -68,6 +68,10 @@
   .badge.duik{border-color:#4C9BE0;color:#4C9BE0;}
   .badge.pl{border-color:var(--green);color:var(--green);}
   .badge.nee{border-color:var(--amber);color:var(--amber);}
+  .oef-agendabadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:#2a333e;color:#c9d1d9;white-space:nowrap;}
+  .oef-agendabadge.ok{background:#16351f;color:#8fdc9f;} .oef-agendabadge.fout{background:#4a1d1d;color:#ffb3b3;}
+  .oef-agendabadge.wacht{background:#3b3216;color:#f0d78c;} .oef-agendabadge.uit{background:#22272e;color:#8b949e;}
+  .ag-regel{font-size:12px;margin:2px 0;} .ag-regel.ok{color:#8fdc9f;} .ag-regel.wacht{color:#f0d78c;} .ag-regel.fout{color:#ffb3b3;} .ag-regel.uit{color:var(--text-muted);}
   .leeg{padding:30px;text-align:center;color:var(--text-muted);}
 
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:40;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 14px;}
@@ -309,6 +313,16 @@
       supa.from("oefen_themas").select("*").order("volgorde"), supa.from("posten").select("id,naam"), supa.from("ploegen").select("id,naam,post_id") ]);
     for(var i=2;i<q.length;i++) if(q[i].error) throw q[i].error;
     S.agendaKolommen = !!(q[0] && q[0].length && ('agenda_publiceren' in q[0][0]));
+    S.agendaKs=[]; S.agendaActief=false;
+    if(S.agendaKolommen){            // status van de Outlook-synchronisatie (2 lichte aanvragen, alleen lezen)
+      try{
+        for(var kv=0; kv<20000; kv+=1000){
+          var kr=await supa.from("oefening_agenda_koppeling").select("oefening_id,post_id,status,gewenst,gewenste_hash,laatste_hash,laatste_fout,laatste_sync").order("oefening_id").range(kv,kv+999);
+          if(kr.error) throw kr.error; S.agendaKs=S.agendaKs.concat(kr.data||[]); if(!kr.data||kr.data.length<1000) break;
+        }
+        var ki=await supa.from("agenda_publicatie_instelling").select("actief").eq("id",1).maybeSingle(); S.agendaActief=!!(ki.data&&ki.data.actief);
+      }catch(err){ console.warn("agendastatus niet geladen",err); S.agendaKs=null; }
+    }
     S.oef=q[0]; S.duik=q[1]; S.themas=q[2].data||[]; S.posten=q[3].data||[]; S.ploegen=q[4].data||[];
     S.themaInfo={}; S.themas.forEach(function(t){ S.themaInfo[t.naam]={code:t.code||"",kleur:t.kleur||"",type:t.type||"ploeg",blokken:t.standaard_blokken||[],volgorde:t.volgorde==null?9999:t.volgorde}; });
     var volg={noord:1,zuid:2,ede:3};
@@ -478,12 +492,15 @@
     var plek = e.soort==="duik" ? '<span class="badge duik">Duik</span>' : (e.ploegId?esc(ploegNaam(e.ploegId)):"geen ploeg");
     var pl = e.soort==="ploeg" && e.blokken.length ? '<span class="badge pl">in planning</span>' : (e.soort==="ploeg" ? '<span class="badge nee">geen tijdblok</span>' : "");
     var mat = (e.aanvragen||[]).length ? '<i>materiaal aangevraagd</i>' : "";
+    var agBadge = (e.soort==="ploeg" && S.agendaKolommen && S.agendaKs && typeof odAgendaBadgeHtml==="function")
+      ? '<div style="margin-top:4px;">'+odAgendaBadgeHtml({id:e.id, datum:e.datum, postId:e.postId, agendaPubliceren:!!(e.raw&&e.raw.agenda_publiceren), agendaPosten:(e.raw&&e.raw.agenda_posten)||[]},
+          S.agendaKs.filter(function(k){return k.oefening_id===e.id;}), S.agendaActief, postNaam, esc)+'</div>' : "";
     return '<div class="oef" style="border-left-color:'+esc(kleur)+'">'
       +'<div class="wie"><b>'+esc(postNaam(e.postId))+'</b><span>'+plek+'</span></div>'
       +'<div class="wie">'+pl+(e.uitgevoerd?'<span class="badge pl">uitgevoerd</span>':"")+'</div>'
       +'<div><div class="thema">'+(e.code?'<span class="code">'+esc(e.code)+'</span>':"")+esc(e.soort==="duik"?"Duikoefening":e.themaNaam)+'</div>'
       +(e.onderwerp?'<div class="onderwerp">'+esc(e.onderwerp)+'</div>':"")
-      +documentenHtml(e)
+      +documentenHtml(e)+agBadge
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
       +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-kopieer="'+esc(e.soort+":"+e.id)+'">Kopiëren</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
@@ -954,6 +971,7 @@
         +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><div class="veld" style="flex:1;min-width:110px;"><label>Begintijd</label><select id="fmStart">'+kwartierOpties(e&&e.raw&&e.raw.start_tijd?String(e.raw.start_tijd).slice(0,5):"")+'</select></div>'
         +'<div class="veld" style="flex:1;min-width:110px;"><label>Eindtijd</label><select id="fmEind">'+kwartierOpties(e&&e.raw&&e.raw.eind_tijd?String(e.raw.eind_tijd).slice(0,5):"")+'</select></div>'
         +'<div class="veld" style="flex:2;min-width:160px;"><label>Locatie</label><input type="text" id="fmLocatie" value="'+esc(e&&e.raw&&e.raw.locatie?e.raw.locatie:"")+'"></div></div>'
+        +((e&&e.soort==="ploeg"&&S.agendaKs&&typeof odAgendaStatusRegelsHtml==="function") ? '<div class="ag-status" style="margin:4px 0;">'+odAgendaStatusRegelsHtml({id:e.id,datum:e.datum,postId:e.postId,agendaPubliceren:!!(e.raw&&e.raw.agenda_publiceren),agendaPosten:(e.raw&&e.raw.agenda_posten)||[]}, S.agendaKs.filter(function(k){return k.oefening_id===e.id;}), S.agendaActief, postNaam, esc)+'</div>' : '')
         +'<div class="hint">Zonder tijden: dagvullende afspraak (vrij, geen oefenuren). Vul beide tijden in of geen van beide. Eindtijd vóór begintijd = einde volgende dag.</div>'
         +'<div id="fmAgendaPosten"></div></div>' : '')
       +'<div class="hint" id="fmHint"></div>'
