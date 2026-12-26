@@ -1283,8 +1283,14 @@ async function loadAll(overslaanDag){
     oefenleiders: r.oefenleiders||[], blokken: r.blokken||[], bijzonderheden: r.bijzonderheden,
     materialen: r.materialen||[], bijlagen: r.bijlagen||[],
     // Velden van het oefenplanning-document; alleen aanwezig als de kolommen in de database bestaan.
-    ...(r.bron_sleutel!==undefined ? {themaCode:r.thema_code||'', bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null, leidingTekst:r.leiding_tekst||'', materiaalAanvragen:r.materiaal_aanvragen||[]} : {})
+    ...(r.bron_sleutel!==undefined ? {themaCode:r.thema_code||'', bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null, leidingTekst:r.leiding_tekst||'', materiaalAanvragen:r.materiaal_aanvragen||[]} : {}),
+    // Velden voor de kazerneagenda (Outlook); alleen aanwezig als de agenda-SQL is uitgevoerd.
+    ...(('agenda_publiceren' in r) ? (State.agendaKolommen=true, {startTijd:(r.start_tijd||'').slice(0,5)||null, eindTijd:(r.eind_tijd||'').slice(0,5)||null, locatie:r.locatie||'', agendaPubliceren:!!r.agenda_publiceren, agendaPosten:r.agenda_posten||[], aangemaaktDoor:r.aangemaakt_door||null}) : {})
   }));
+  // Geen oefeningen in de lijst? Dan kan de kolom niet uit een rij worden afgeleid: controleer dat apart.
+  if(!State.agendaKolommen){
+    try{ const k = await supa.from('oefeningen').select('agenda_publiceren').limit(1); if(!k.error) State.agendaKolommen = true; }catch(e){}
+  }
   zetOefeningMomentopname();
   if(oefeningenResultaat && oefeningenResultaat.error){ if(!State.laadFouten) State.laadFouten=[]; State.laadFouten.push('oefeningen'); }
   State.oefenkaarten = (oefenkaartenResultaat && !oefenkaartenResultaat.error) ? (oefenkaartenResultaat.data||[]) : [];
