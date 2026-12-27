@@ -792,6 +792,8 @@ const FUNCTIE_SPECIALISME_MAP = {
 function vulSpecialismenAan(lijst){
   const uit = (lijst || []).slice();
   Object.values(FUNCTIE_SPECIALISME_MAP).forEach(sp=>{ if(!uit.includes(sp)) uit.push(sp); });
+  // Functie binnen de ploeg (niet voor de voertuigindeling): bepaalt wie in het Materiaal-overzicht de voortgang mag bijwerken.
+  if(!uit.includes('Materiaalmedewerker')) uit.push('Materiaalmedewerker');
   return uit;
 }
 // Het vinkjesraster in het persoon-scherm: de lijst uit Instellingen, plus de specialismen die deze persoon al heeft maar
@@ -3833,10 +3835,11 @@ const PL_STD_TYPEN = [
   {id:'t-corvee',          naam:'Corvee',              kleur:'#b5835a'},
   {id:'t-eigenwerk',       naam:'Eigenwerk',           kleur:'#7fb7a4'},
   {id:'t-straatpijpen',    naam:'Straatpijpen',        kleur:'#d86fa1'},
-  {id:'t-ademlucht',       naam:'Ademluchtwerkplaats', kleur:'#6c7ae0'}
+  {id:'t-ademlucht',       naam:'Ademluchtwerkplaats', kleur:'#6c7ae0'},
+  {id:'t-materiaal',       naam:'Materiaal & Logistiek', kleur:'#c9a227'}
 ];
 // Standaard: Corvee, Boodschappen, Sporten, Eigenwerk, Straatpijpen, Schoonschip (+ Ademluchtwerkplaats voor Arnhem).
-const PL_STD_VOLGORDE = ['t-corvee','mw3hvrnk2spz6h','mw0z8bjs4y3e5x','t-eigenwerk','t-straatpijpen','mw3voa26hqzeqi'];
+const PL_STD_VOLGORDE = ['t-corvee','mw3hvrnk2spz6h','mw0z8bjs4y3e5x','t-eigenwerk','t-straatpijpen','mw3voa26hqzeqi','t-materiaal'];
 function plZorgVoorStandaardTypen(){
   const cfg=State.config; if(!cfg || !Array.isArray(cfg.activiteitTypes)) return;
   PL_STD_TYPEN.forEach(t=>{ if(!cfg.activiteitTypes.some(x=>x.id===t.id)) cfg.activiteitTypes.push({id:t.id,naam:t.naam,kleur:t.kleur,_nieuw:true}); });
