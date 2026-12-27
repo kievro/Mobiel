@@ -483,6 +483,13 @@
     ov.innerHTML = '<div class="sheet">'
       + '<h2>'+(bestaand?"Notitie bewerken":"Nieuwe notitie")+' <span style="font-family:var(--font-body);font-size:12px;color:var(--text-muted);text-transform:none;">· '+esc(postNaam(bestaand?bestaand.post_id:state.post))+'</span></h2>'
       + '<textarea id="sheetTekst" maxlength="2000" placeholder="Wat moet de volgende bevelvoerder weten?">'+esc(bestaand?bestaand.tekst:"")+'</textarea>'
+      + (!bestaand && state.vc && state.vc.voertuigen.length
+          ? '<div style="margin:0 0 10px;"><label for="sheetVoertuig" style="display:block;font-size:13px;color:var(--text-muted);margin-bottom:4px;">Hoort bij voertuig</label>'
+            + '<select id="sheetVoertuig" style="width:100%;background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:10px;font-size:15px;font-family:inherit;">'
+            + '<option value="">Geen (gewone notitie)</option>'
+            + state.vc.voertuigen.map(function(v){ return '<option value="'+esc(v.id)+'">'+esc(v.voertuignummer)+(v.omschrijving?' · '+esc(v.omschrijving):'')+'</option>'; }).join("")
+            + '</select><div class="meta" style="margin-top:4px;">Met een voertuig wordt het een gebrek: het staat dan ook bij de voertuigcontrole en in het Materiaal-overzicht.</div></div>'
+          : '')
       + (magOpenVink ? '<label class="vink"><input type="checkbox" id="sheetOpen" '+(bestaand&&bestaand.is_open?"checked":"")+'><span><strong>Open punt</strong> — blijft bovenaan staan tot iemand het afvinkt</span></label>' : '')
       + '<div id="sheetFoto"></div>'
       + '<div class="meta" style="margin:0 0 8px;">Geen persoons- of medische gegevens in een notitie zetten.</div>'
@@ -519,6 +526,11 @@
         if(foto && fotoVeld.heeftKeuze()) wijz.foto_pad = foto.pad;
         var r1 = await sb.from("overdrachten").update(wijz).eq("id", bewerkId);
         if(r1.error) throw r1.error;
+      } else if(document.getElementById("sheetVoertuig") && document.getElementById("sheetVoertuig").value){
+        var rv = await sb.from("voertuigcontrole_journaal").insert({
+          voertuig_id: document.getElementById("sheetVoertuig").value, tekst: tekst, toegevoegd_door: state.ik, foto_pad: foto ? foto.pad : null
+        });
+        if(rv.error) throw rv.error;
       } else {
         var r2 = await sb.from("overdrachten").insert({
           id: uid(), post_id: state.post, datum: datumKey(new Date()), tekst: tekst, is_open: isOpen,
