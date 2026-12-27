@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#12161B" />
+<title>Materiaal — Brandweer VGGM</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔧</text></svg>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Materiaal">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#12161B; --surface:#1B2129; --surface-2:#232B34; --border:#2E3843;
+    --text:#EDEFF1; --text-muted:#8A96A3;
+    --red:#E33629; --red-dim:#3A1613; --lime:#D7E100; --amber:#F0A93A; --green:#4CAF7D;
+    --font-display:'Barlow Condensed',Arial,sans-serif; --font-body:'Open Sans',Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font-body);}
+  h1,h2{font-family:var(--font-display);margin:0;}
+  .hidden{display:none !important;}
+  #app{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(110px + env(safe-area-inset-bottom));}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+  .brand{font-family:var(--font-display);font-weight:700;font-size:20px;text-transform:uppercase;}
+  .brand small{display:block;font-family:var(--font-body);font-weight:400;font-size:10.5px;color:var(--text-muted);text-transform:none;}
+  .filter-row{margin-bottom:14px;}
+  .filter-row select{width:100%;background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:10px;font-size:15px;font-family:inherit;}
+  .sectie-kop{font-family:var(--font-display);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:18px 2px 8px;display:flex;align-items:center;gap:8px;}
+  .teller{background:var(--amber);color:#12161B;border-radius:10px;padding:0 8px;font-size:12px;font-family:var(--font-body);font-weight:700;}
+  .kaart{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px;}
+  .kaart.open{border-left:4px solid var(--amber);}
+  .kaart.klaar{opacity:.78;border-left:4px solid var(--green);}
+  .kop-regel{font-weight:700;font-size:14.5px;}
+  .kop-regel small{font-weight:400;color:var(--text-muted);font-size:12px;margin-left:6px;}
+  .tekst{font-size:15px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word;margin-top:6px;}
+  .meta{font-size:11.5px;color:var(--text-muted);margin-top:6px;}
+  .acties{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+  .btn{border:1px solid var(--border);background:var(--surface-2);color:var(--text);border-radius:8px;padding:10px 14px;font-size:14px;font-family:inherit;cursor:pointer;min-height:44px;}
+  .btn.primair{background:var(--lime);color:#12161B;border-color:var(--lime);font-weight:700;}
+  .btn.klein{padding:8px 12px;min-height:38px;font-size:13px;}
+  .leeg{color:var(--text-muted);font-size:13px;font-style:italic;padding:6px 2px;}
+  .melding{background:var(--red-dim);border:1px solid var(--red);border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:12px;}
+  .laden{color:var(--text-muted);text-align:center;padding:40px 0;font-size:14px;}
+  .fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:var(--lime);color:#12161B;border:none;border-radius:30px;padding:15px 22px;font-family:var(--font-display);font-weight:700;font-size:17px;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5);}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));background:var(--surface-2);border:1px solid var(--lime);color:var(--text);padding:10px 16px;border-radius:10px;font-size:14px;z-index:200;max-width:90vw;text-align:center;}
+  .sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;display:flex;align-items:flex-end;justify-content:center;}
+  .sheet{background:var(--surface);border:1px solid var(--border);border-radius:16px 16px 0 0;width:100%;max-width:640px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow-y:auto;}
+  .sheet h2{font-size:18px;text-transform:uppercase;margin-bottom:10px;}
+  .sheet textarea,.sheet input[type=text],.sheet select{width:100%;background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px;font-size:16px;font-family:inherit;margin-bottom:10px;}
+  .sheet textarea{min-height:110px;resize:vertical;}
+  .sheet .rij{display:flex;gap:10px;margin-top:6px;}
+  .sheet .rij .btn{flex:1;}
+  .sheet label.stap{display:flex;gap:10px;align-items:center;padding:10px 4px;font-size:15px;cursor:pointer;border-bottom:1px solid var(--border);}
+  .sheet label.stap input{width:22px;height:22px;flex-shrink:0;}
+  /* voortgangsbalk met vijf stappen */
+  .stappen{display:flex;gap:4px;margin-top:10px;}
+  .stappen i{flex:1;height:8px;border-radius:4px;background:var(--surface-2);border:1px solid var(--border);}
+  .stappen i.aan{background:var(--amber);border-color:var(--amber);}
+  .stappen.klaar i.aan{background:var(--green);border-color:var(--green);}
+  .stapnaam{font-size:13px;margin-top:6px;font-weight:600;}
+  .ultimo{font-size:13px;margin-top:4px;}
+  .ultimo.leeg-nr{color:var(--text-muted);font-style:italic;}
+  .samenvatting{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px;}
+  .samenvatting div{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 6px;text-align:center;}
+  .samenvatting b{display:block;font-family:var(--font-display);font-size:26px;line-height:1.1;}
+  .samenvatting span{font-size:11px;color:var(--text-muted);}
+  .mm{font-size:13.5px;line-height:1.5;}
+  .mm .ploeg{color:var(--text-muted);}
+  .afhandeltekst{margin-top:6px;font-size:13.5px;line-height:1.4;padding:7px 10px;background:var(--surface-2);border-left:3px solid var(--lime);border-radius:6px;white-space:pre-wrap;}
+</style>
+<!-- SESSIE-BEWAKING begin (identiek in alle mobiele pagina's; wijzig overal tegelijk) -->
+<script>
+/* Na 7 dagen niet gebruikt wordt opnieuw de pincode gevraagd. Draait vóór de rest van
+   de pagina en haalt bij verlopen de onthouden persoon én de Supabase-sessie uit de
+   opslag van dit toestel. Dit is een zachte, app-kant-beperking (tegen een kwijtgeraakte
+   of uitgeleende telefoon), geen vervanging van een sessieduur aan de serverkant. */
+(function(){
+  var KEY = "brw-mobiel-laatst-actief", PERSOON = "brw-mobiel-ingelogd-persoon";
+  var MAX = 7 * 24 * 60 * 60 * 1000;   // aantal dagen zonder gebruik voordat de pincode opnieuw gevraagd wordt
+  function verlopen(){
+    try{ var l = parseInt(localStorage.getItem(KEY) || "0", 10); return !!l && Date.now() - l > MAX; }
+    catch(e){ return false; }
+  }
+  function wis(){
+    try{
+      localStorage.removeItem(PERSOON);
+      for(var i = localStorage.length - 1; i >= 0; i--){
+        var k = localStorage.key(i);
+        if(k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") > 0) localStorage.removeItem(k);
+      }
+    }catch(e){}
+  }
+  function nu(){ try{ localStorage.setItem(KEY, String(Date.now())); }catch(e){} }
+
+  if(verlopen()) wis();
+  nu();
+
+  var laatsteSchrijf = Date.now();
+  function actief(){ var t = Date.now(); if(t - laatsteSchrijf > 60000){ laatsteSchrijf = t; nu(); } }
+  ["click","touchstart","keydown"].forEach(function(ev){ document.addEventListener(ev, actief, true); });
+  // Een app die op de achtergrond is blijven staan: bij terugkomen opnieuw controleren.
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) return;
+    if(verlopen()){ wis(); nu(); location.reload(); } else { actief(); }
+  });
+})();
+</script>
+<!-- SESSIE-BEWAKING einde -->
+</head>
+<body>
+<div id="app"><div class="laden">Bezig met laden…</div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="sheetOverlay" class="sheet-overlay hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./aanwezig.js"></script>
+<script src="./herlaad.js"></script>
+<script src="./kop.js"></script>
+<script src="./foto.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var DAG_URL = "https://iyquepqubfqrhybriqif.supabase.co";
+  var DAG_KEY = "sb_publishable_Pb0fFfxZQggKnFCtJYMH9A_avw0GaPn";
+  var sb = window.supabase.createClient(DAG_URL, DAG_KEY);
+  if(window.Aanwezig) Aanwezig.start(sb, {app:'materiaal'});
+  if(window.Foto) Foto.koppel(sb, document);
+  if(window.Herlaad) Herlaad.start(sb, { app: 'materiaal', veilig: function(){ var s = document.getElementById("sheetOverlay"); return !s || s.classList.contains("hidden"); } });
+  if(window.Kop) Kop.start({ client: sb });   // verversen handelt deze app zelf af (data-actie)
+
+  var INGELOGD_KEY = "brw-mobiel-ingelogd-persoon";   // gedeeld met de hub en de andere mobiele apps
+  var POST_KEY = "brw-materiaal-post";
+  var POSTEN_TERUGVAL = [{id:"post1",naam:"Arnhem Noord"},{id:"post2",naam:"Arnhem Zuid"},{id:"post3",naam:"Ede Stad"}];
+  var STAPPEN = ["Gebrek vastgesteld","Gemeld bij Techniek & Logistiek","Wacht op herstel","Herstel gecontroleerd","Afgehandeld"];
+  var LEIDING = ["beheer","pco","bevelvoerder"];
+
+  var state = { ik:null, ikNaam:"", rol:null, mijnSpec:[], posten:[], post:null, punten:[], medewerkers:[], voertuigen:[],
+                laden:true, fout:null, toonKlaar:false, mag:false };
+
+  // Terugknop: via de web-hub naar de hub, anders naar Brandweer Mobiel
+  var TERUG = (function(){
+    var hub = false;
+    try{
+      if(/[?&]hub=1/.test(location.search)) sessionStorage.setItem("mat-via-hub","1");
+      else if(/index\.html/.test(document.referrer)) sessionStorage.setItem("mat-via-hub","0");
+      hub = sessionStorage.getItem("mat-via-hub")==="1";
+    }catch(e){}
+    return hub ? { tekst:"Hub", href:"./webindex.html" } : { tekst:"Brandweer Mobiel", href:"./index.html" };
+  })();
+
+  // ---------- hulpjes ----------
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+  function tijdLabel(iso){ return new Date(iso).toLocaleTimeString("nl-NL",{hour:"2-digit",minute:"2-digit"}); }
+  function datumTijdLabel(iso){ var d=new Date(iso); return d.toLocaleDateString("nl-NL",{weekday:"short",day:"numeric",month:"short"})+" "+tijdLabel(iso); }
+  function postNaam(id){ var p = state.posten.filter(function(x){return x.id===id;})[0]; return p ? p.naam : id; }
+  function fm(pad){ return window.Foto ? Foto.minHtml(pad) : ""; }
+  var toastTimer = null;
+  function toast(tekst){
+    var el = document.getElementById("toast");
+    el.textContent = tekst; el.classList.remove("hidden");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.add("hidden"); }, 3500);
+  }
+  // Een tijdelijke netwerkhapering mag nooit leiden tot een stil lege lijst: eerst opnieuw proberen, dan een duidelijke fout.
+  async function metRetry(maak){
+    var laatste = null;
+    for(var i=0;i<3;i++){
+      var res = await maak();
+      if(!res.error) return res.data;
+      laatste = res.error;
+      if(i < 2) await new Promise(function(r){ setTimeout(r, 300*(i+1)); });
+    }
+    throw laatste;
+  }
+  function fouttekst(e){ return e && e.message ? e.message : "onbekende fout"; }
+
+  // ---------- data ----------
+  async function laad(){
+    try{
+      var res = await Promise.all([
+        metRetry(function(){ return sb.rpc("materiaal_overzicht", { p_post: state.post }); }),
+        metRetry(function(){ return sb.rpc("materiaal_medewerkers", { p_post: state.post }); }),
+        metRetry(function(){ return sb.from("voertuigcontrole_voertuigen").select("id,voertuignummer,omschrijving,dagstaat_positie,volgorde").eq("post_id", state.post).eq("actief", true).order("volgorde",{ascending:true}); })
+      ]);
+      state.punten = res[0] || []; state.medewerkers = res[1] || []; state.voertuigen = res[2] || [];
+      state.fout = null;
+    }catch(e){
+      state.fout = "Kon het overzicht niet ophalen (" + fouttekst(e) + "). Heb je het SQL-script voor Materiaal al gedraaid?";
+    }
+    state.laden = false;
+    render();
+  }
+
+  // ---------- weergave ----------
+  function stappenHtml(v){
+    var h = '<div class="stappen' + (v===5 ? " klaar" : "") + '">';
+    for(var i=1;i<=5;i++) h += '<i class="' + (i<=v ? "aan" : "") + '"></i>';
+    return h + '</div><div class="stapnaam">' + v + ". " + esc(STAPPEN[v-1]) + "</div>";
+  }
+  function puntHtml(p){
+    var klaar = !!p.afgehandeld;
+    var wie = esc(p.gemeld_door || "Onbekend") + (p.ploeg ? " (" + esc(p.ploeg) + ")" : "");
+    var h = '<div class="kaart ' + (klaar ? "klaar" : "open") + '">'
+      + '<div class="kop-regel">' + esc(p.voertuignummer) + (p.voertuig_omschrijving ? " · " + esc(p.voertuig_omschrijving) : "")
+      + (p.dagstaat_positie ? "<small>" + esc(p.dagstaat_positie) + "</small>" : "") + "</div>"
+      + '<div class="tekst">' + (p.bron === "afwijking" ? "⚠ " : "") + esc(p.tekst) + "</div>" + fm(p.foto_pad)
+      + '<div class="meta">Gemeld door ' + wie + " · " + datumTijdLabel(p.gemeld_op) + "</div>"
+      + stappenHtml(p.voortgang)
+      + '<div class="ultimo' + (p.ultimo_nummer ? "" : " leeg-nr") + '">Ultimo: ' + (p.ultimo_nummer ? "<b>" + esc(p.ultimo_nummer) + "</b>" : "nog in te vullen") + "</div>";
+    if(p.voortgang_op && p.voortgang_door) h += '<div class="meta">Bijgewerkt door ' + esc(p.voortgang_door) + " · " + datumTijdLabel(p.voortgang_op) + "</div>";
+    if(klaar && p.toelichting) h += '<div class="afhandeltekst"><strong>Afhandeling:</strong> ' + esc(p.toelichting) + "</div>";
+    if(state.mag) h += '<div class="acties"><button class="btn klein primair" data-actie="bijwerken" data-bron="' + esc(p.bron) + '" data-id="' + esc(p.id) + '">Voortgang bijwerken</button></div>';
+    return h + "</div>";
+  }
+  function render(){
+    var app = document.getElementById("app");
+    if(state.laden){ app.innerHTML = '<div class="laden">Bezig met laden…</div>'; return; }
+    var open = state.punten.filter(function(p){ return !p.afgehandeld; });
+    var klaar = state.punten.filter(function(p){ return p.afgehandeld; });
+    var wacht = open.filter(function(p){ return p.voortgang >= 2; }).length;
+    var zonderNr = open.filter(function(p){ return p.voortgang >= 2 && !p.ultimo_nummer; }).length;
+    var brand = '<div class="brand">Materiaal<small>Gebreken en defecten · ' + esc(postNaam(state.post)) + "</small></div>";
+    var html = window.Kop
+      ? Kop.html({ terug: TERUG, ververs: true, ververAttr: 'data-actie="ververs"', meldingen: true }) + '<div class="topbar">' + brand + "</div>"
+      : '<div class="topbar">' + brand + '<div><button class="btn klein" data-actie="ververs">↻</button> <a class="btn klein" href="' + TERUG.href + '">⌂</a></div></div>';
+    if(state.fout) html += '<div class="melding">' + esc(state.fout) + ' <button class="btn klein" data-actie="ververs" style="margin-left:6px;">Opnieuw proberen</button></div>';
+    html += '<div class="filter-row"><select id="postSelect">' + state.posten.map(function(p){
+      return '<option value="' + esc(p.id) + '"' + (p.id===state.post ? " selected" : "") + ">" + esc(p.naam) + "</option>"; }).join("") + "</select></div>";
+
+    html += '<div class="samenvatting"><div><b>' + open.length + "</b><span>Open gebreken</span></div>"
+          + "<div><b>" + wacht + "</b><span>Al gemeld bij T&amp;L</span></div>"
+          + "<div><b>" + zonderNr + "</b><span>Zonder Ultimo-nr.</span></div></div>";
+
+    html += '<div class="sectie-kop">Gebreken en defecten' + (open.length ? ' <span class="teller">' + open.length + "</span>" : "") + "</div>";
+    html += open.length ? open.map(puntHtml).join("") : '<div class="leeg">Geen openstaande gebreken voor deze post.</div>';
+    if(!state.mag) html += '<div class="meta">Je kunt gebreken melden. De voortgang bijwerken kan een materiaalmedewerker, bevelvoerder of ploegcommandant.</div>';
+
+    if(klaar.length){
+      html += '<div style="text-align:center;margin:10px 0;"><button class="btn klein" data-actie="toonKlaar">' + (state.toonKlaar ? "Afgehandelde punten verbergen" : "Afgehandeld, laatste 14 dagen (" + klaar.length + ")") + "</button></div>";
+      if(state.toonKlaar) html += klaar.map(puntHtml).join("");
+    }
+
+    html += '<div class="sectie-kop">Materiaalmedewerkers</div><div class="kaart mm">';
+    if(!state.medewerkers.length) html += '<div class="leeg">Voor deze post zijn nog geen materiaalmedewerkers aangewezen (Dagstaat → Personeel → Specialismen).</div>';
+    else {
+      var per = {}, volgorde = [];
+      state.medewerkers.forEach(function(m){ var k = m.ploeg || "Zonder ploeg"; if(!per[k]){ per[k] = []; volgorde.push(k); } per[k].push(m.naam); });
+      html += volgorde.map(function(k){ return '<div><span class="ploeg">' + esc(k) + ":</span> " + per[k].map(esc).join(", ") + "</div>"; }).join("");
+    }
+    html += "</div>";
+    html += '<button class="fab" data-actie="melden">+ Gebrek melden</button>';
+    app.innerHTML = html;
+  }
+
+  // ---------- venster: voortgang bijwerken ----------
+  function zoekPunt(bron, id){ return state.punten.filter(function(p){ return p.bron===bron && p.id===id; })[0]; }
+  function openBijwerken(bron, id){
+    var p = zoekPunt(bron, id); if(!p) return;
+    var ov = document.getElementById("sheetOverlay");
+    ov.innerHTML = '<div class="sheet"><h2>Voortgang bijwerken</h2>'
+      + '<div class="meta" style="margin:0 0 8px;font-size:14px;color:var(--text);">' + esc(p.voertuignummer) + " · " + esc(p.tekst) + "</div>"
+      + STAPPEN.map(function(naam, i){ return '<label class="stap"><input type="radio" name="stap" value="' + (i+1) + '"' + (p.voortgang===i+1 ? " checked" : "") + "><span>" + (i+1) + ". " + esc(naam) + "</span></label>"; }).join("")
+      + '<div style="margin-top:12px;font-size:13px;color:var(--text-muted);">Ultimo-meldingsnummer (je vult dit zelf in; er is geen koppeling met Ultimo)</div>'
+      + '<input type="text" id="ultimoVeld" maxlength="40" placeholder="bijv. 2026-01234" value="' + esc(p.ultimo_nummer || "") + '" autocomplete="off">'
+      + '<div class="meta" style="margin:0 0 8px;">Stap 5 sluit het punt af. Terug naar een eerdere stap zet het weer open.</div>'
+      + '<div class="rij"><button class="btn" data-actie="sluit">Annuleren</button><button class="btn primair" data-actie="bijwerkenOpslaan">Opslaan</button></div></div>';
+    ov.dataset.bron = bron; ov.dataset.id = id; ov.classList.remove("hidden");
+  }
+  async function bijwerkenOpslaan(){
+    var ov = document.getElementById("sheetOverlay");
+    var gekozen = ov.querySelector('input[name="stap"]:checked');
+    var ultimo = (document.getElementById("ultimoVeld").value || "").trim();
+    if(ultimo && !/^[A-Za-z0-9 ./_#-]+$/.test(ultimo)){ toast("Het Ultimo-nummer mag alleen letters, cijfers en . / _ # - bevatten."); return; }
+    var knop = ov.querySelector('[data-actie="bijwerkenOpslaan"]'); knop.disabled = true; knop.textContent = "Bezig…";
+    try{
+      var r = await sb.rpc("materiaal_zet", { p_bron: ov.dataset.bron, p_id: ov.dataset.id, p_voortgang: gekozen ? +gekozen.value : null, p_ultimo: ultimo });
+      if(r.error) throw r.error;
+      sluitSheet(); toast("Opgeslagen"); await laad();
+    }catch(e){
+      knop.disabled = false; knop.textContent = "Opslaan";
+      toast("Opslaan mislukt: " + fouttekst(e));
+    }
+  }
+
+  // ---------- venster: gebrek melden ----------
+  var fotoVeld = null;
+  function openMelden(){
+    var ov = document.getElementById("sheetOverlay");
+    if(!state.voertuigen.length){ toast("Voor deze post zijn geen voertuigen ingesteld."); return; }
+    ov.innerHTML = '<div class="sheet"><h2>Gebrek melden <span style="font-family:var(--font-body);font-size:12px;color:var(--text-muted);text-transform:none;">· ' + esc(postNaam(state.post)) + "</span></h2>"
+      + '<select id="meldVoertuig">' + state.voertuigen.map(function(v){ return '<option value="' + esc(v.id) + '">' + esc(v.voertuignummer) + (v.omschrijving ? " · " + esc(v.omschrijving) : "") + "</option>"; }).join("") + "</select>"
+      + '<textarea id="meldTekst" maxlength="1000" placeholder="Wat is het gebrek of defect?"></textarea>'
+      + '<div id="meldFoto"></div>'
+      + '<div class="meta" style="margin:0 0 8px;">Geen persoons- of medische gegevens in een melding zetten. Het gebrek staat daarna ook bij de voertuigcontrole en de overdracht.</div>'
+      + '<div class="rij"><button class="btn" data-actie="sluit">Annuleren</button><button class="btn primair" data-actie="meldOpslaan">Melden</button></div></div>';
+    ov.classList.remove("hidden");
+    fotoVeld = window.Foto ? Foto.veld(document.getElementById("meldFoto"), { client: sb, pad: null }) : null;
+    setTimeout(function(){ var t = document.getElementById("meldTekst"); if(t) t.focus(); }, 50);
+  }
+  async function meldOpslaan(){
+    var ov = document.getElementById("sheetOverlay");
+    var tekst = (document.getElementById("meldTekst").value || "").trim();
+    var vid = document.getElementById("meldVoertuig").value;
+    if(!tekst){ toast("Vul eerst in wat het gebrek is."); return; }
+    var knop = ov.querySelector('[data-actie="meldOpslaan"]'); knop.disabled = true; knop.textContent = "Bezig…";
+    var foto = null;
+    try{
+      if(fotoVeld && fotoVeld.bezig()){ knop.disabled = false; knop.textContent = "Melden"; toast("Even wachten: de foto wordt nog verkleind."); return; }
+      foto = fotoVeld ? await fotoVeld.klaar(sb, "vc") : null;
+      var r = await sb.from("voertuigcontrole_journaal").insert({ voertuig_id: vid, tekst: tekst, toegevoegd_door: state.ik, foto_pad: foto ? foto.pad : null });
+      if(r.error) throw r.error;
+      sluitSheet(); toast("Gemeld"); await laad();
+    }catch(e){
+      if(foto && foto.pad && window.Foto) Foto.verwijder(sb, foto.pad);
+      knop.disabled = false; knop.textContent = "Melden";
+      toast("Melden mislukt: " + fouttekst(e));
+    }
+  }
+  function sluitSheet(){ var ov = document.getElementById("sheetOverlay"); ov.classList.add("hidden"); ov.innerHTML = ""; ov.dataset.bron = ""; ov.dataset.id = ""; fotoVeld = null; }
+
+  // ---------- gebeurtenissen ----------
+  document.addEventListener("click", function(e){
+    var el = e.target.closest("[data-actie]");
+    if(!el) return;
+    var a = el.dataset.actie;
+    if(a==="melden") openMelden();
+    else if(a==="meldOpslaan") meldOpslaan();
+    else if(a==="bijwerken") openBijwerken(el.dataset.bron, el.dataset.id);
+    else if(a==="bijwerkenOpslaan") bijwerkenOpslaan();
+    else if(a==="sluit") sluitSheet();
+    else if(a==="toonKlaar"){ state.toonKlaar = !state.toonKlaar; render(); }
+    else if(a==="ververs"){ laad(); toast("Verversen…"); }
+  });
+  document.addEventListener("change", function(e){
+    if(e.target && e.target.id==="postSelect"){
+      state.post = e.target.value;
+      try{ localStorage.setItem(POST_KEY, state.post); }catch(x){}
+      state.laden = true; render(); laad();
+    }
+  });
+  document.getElementById("sheetOverlay").addEventListener("click", function(e){ if(e.target===this) sluitSheet(); });
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden && state.ik && !state.laden) laad(); });
+
+  var herlaadTimer = null;
+  function planHerlaad(){ clearTimeout(herlaadTimer); herlaadTimer = setTimeout(laad, 400); }
+  function startRealtime(){
+    try{
+      sb.channel("materiaal-gebreken")
+        .on("postgres_changes", { event:"*", schema:"public", table:"voertuigcontrole_journaal" }, planHerlaad)
+        .on("postgres_changes", { event:"*", schema:"public", table:"voertuigcontrole_resultaten" }, planHerlaad)
+        .subscribe();
+    }catch(e){}
+  }
+
+  // ---------- start ----------
+  async function start(){
+    var id = null;
+    try{ id = localStorage.getItem(INGELOGD_KEY); }catch(e){}
+    var sessieOk = false;
+    try{ var s = await sb.auth.getSession(); sessieOk = !!(s.data && s.data.session); }catch(e){}
+    if(!id || !sessieOk){ location.href = "./index.html"; return; }
+    state.ik = id;
+    try{
+      var res = await Promise.all([
+        sb.from("personeel_auth").select("rol").eq("persoon_id", id).maybeSingle(),
+        sb.from("personen").select("naam,post_id,specialismen").eq("id", id).maybeSingle(),
+        sb.from("posten").select("id,naam")
+      ]);
+      if(res[0].error) throw res[0].error;
+      state.rol = res[0].data ? res[0].data.rol : null;
+      state.ikNaam = res[1].data ? res[1].data.naam : "";
+      state.mijnSpec = (res[1].data && res[1].data.specialismen) || [];
+      state.mag = LEIDING.indexOf(state.rol) !== -1 || state.mijnSpec.indexOf("Materiaalmedewerker") !== -1;
+      state.posten = (res[2].data && res[2].data.length) ? res[2].data.filter(function(p){ return /^post\d+$/.test(p.id); }) : POSTEN_TERUGVAL;
+      if(!state.posten.length) state.posten = POSTEN_TERUGVAL;
+      var eigenPost = res[1].data ? res[1].data.post_id : null;
+      var bewaard = null; try{ bewaard = localStorage.getItem(POST_KEY); }catch(e){}
+      var geldig = function(p){ return p && state.posten.some(function(x){ return x.id===p; }); };
+      state.post = geldig(bewaard) ? bewaard : (geldig(eigenPost) ? eigenPost : state.posten[0].id);
+    }catch(e){
+      document.getElementById("app").innerHTML = '<div class="melding">Kon je gegevens niet ophalen (' + esc(fouttekst(e)) + '). <a href="./materiaal-mobiel.html" style="color:var(--lime)">Opnieuw proberen</a></div>';
+      return;
+    }
+    await laad();
+    startRealtime();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

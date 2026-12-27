@@ -151,6 +151,12 @@
       <div class="tegel-sub">Dagelijkse controle</div>
       <span id="vcBolletje" class="tegel-bolletje hidden"></span>
     </a>
+    <a class="tegel" href="./materiaal-mobiel.html" id="tegelMateriaal">
+      <div class="tegel-icoon">🔧</div>
+      <div class="tegel-naam">Materiaal</div>
+      <div class="tegel-sub">Gebreken en defecten</div>
+      <span id="materiaalBolletje" class="tegel-bolletje hidden"></span>
+    </a>
     <a class="tegel hidden" href="./overdracht-mobiel.html" id="tegelOverdracht">
       <div class="tegel-icoon">📝</div>
       <div class="tegel-naam">Overdracht</div>
@@ -176,7 +182,7 @@
   if(window.Aanwezig) Aanwezig.start(supa, {app:'hub'});
   if(window.Herlaad) Herlaad.start(supa, { app: 'hub' });
   if(window.Kop){
-    Kop.start({ client: supa, ververs: function(){ var id = loginState.gekozenId; if(!id) return; return Promise.all([laadPloegBolletje(id), laadVoertuigcontroleBolletje(id), toonMededelingen(id), toonOverdrachtTegel(id)]); } });
+    Kop.start({ client: supa, ververs: function(){ var id = loginState.gekozenId; if(!id) return; return Promise.all([laadPloegBolletje(id), laadVoertuigcontroleBolletje(id), laadMateriaalBolletje(id), toonMededelingen(id), toonOverdrachtTegel(id)]); } });
     Kop.plaatsKnoppen('kopActies', { ververs: true, meldingen: true });
   }
   // Houdt de losse headers (gebruikt door sbSelect) altijd synchroon met de
@@ -236,6 +242,20 @@
         bolletje.classList.add("hidden");
       }
     }catch(e){ /* geen bolletje tonen bij een fout -- geen probleem, gewoon stil laten */ }
+  }
+
+  // Aantal openstaande gebreken op de eigen post. Lukt dit niet (bijvoorbeeld het SQL-script is nog niet gedraaid), dan geen bolletje.
+  async function laadMateriaalBolletje(persoonId){
+    var bolletje = document.getElementById("materiaalBolletje");
+    if(!persoonId || !bolletje) return;
+    try{
+      var p = await supa.from("personen").select("post_id").eq("id", persoonId).maybeSingle();
+      var post = p.data && p.data.post_id ? p.data.post_id : null;
+      var r = await supa.rpc("materiaal_aantal_open", { p_post: post });
+      if(r.error) throw r.error;
+      var n = Number(r.data) || 0;
+      if(n > 0){ bolletje.textContent = String(n); bolletje.classList.remove("hidden"); } else bolletje.classList.add("hidden");
+    }catch(e){ bolletje.classList.add("hidden"); }
   }
 
   async function laadVoertuigcontroleBolletje(persoonId){
@@ -329,6 +349,7 @@
     document.getElementById("app").classList.remove("hidden");
     laadPloegBolletje(loginState.gekozenId);
     laadVoertuigcontroleBolletje(loginState.gekozenId);
+    laadMateriaalBolletje(loginState.gekozenId);
     toonMededelingen(loginState.gekozenId);
     toonOverdrachtTegel(loginState.gekozenId);
   }
