@@ -1222,6 +1222,7 @@ function oefeningRijVoorOpslaan(o){
     oefenleiders:o.oefenleiders||[], blokken:o.blokken||[], bijzonderheden:o.bijzonderheden||null,
     materialen:o.materialen||[], bijlagen:o.bijlagen||[]
   };
+  if(o.codeGegevens!==undefined) rij.code_gegevens = o.codeGegevens||null;   // aangepaste gegevens van de oefencode (sql-oefenplanning/7)
   if(o.agendaPubliceren!==undefined){                      // alleen als de kolommen bestaan (sql-agenda-uitgaand/1)
     rij.start_tijd = o.startTijd||null; rij.eind_tijd = o.eindTijd||null; rij.locatie = o.locatie||null;
     rij.agenda_publiceren = !!o.agendaPubliceren; rij.agenda_posten = o.agendaPosten||[];
@@ -1315,6 +1316,7 @@ async function loadAll(overslaanDag){
     ruimteGereserveerd: r.ruimte_gereserveerd, oefenleidingType: r.oefenleiding_type,
     oefenleiders: r.oefenleiders||[], blokken: r.blokken||[], bijzonderheden: r.bijzonderheden,
     materialen: r.materialen||[], bijlagen: r.bijlagen||[],
+    ...(('code_gegevens' in r) ? (State.codeGegevensKolom=true, {codeGegevens:r.code_gegevens||null}) : {}),
     // Velden van het oefenplanning-document; alleen aanwezig als de kolommen in de database bestaan.
     ...(r.bron_sleutel!==undefined ? {themaCode:r.thema_code||'', bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null, leidingTekst:r.leiding_tekst||'', materiaalAanvragen:r.materiaal_aanvragen||[]} : {}),
     // Velden voor de kazerneagenda (Outlook); alleen aanwezig als de agenda-SQL is uitgevoerd.
@@ -2604,7 +2606,8 @@ function oefeningVanDbRij(r){
     oefenkaartNummer:r.oefenkaart_nummer, vorm:r.vorm, ruimteGereserveerd:r.ruimte_gereserveerd, oefenleidingType:r.oefenleiding_type,
     oefenleiders:r.oefenleiders||[], blokken:r.blokken||[], bijzonderheden:r.bijzonderheden, materialen:r.materialen||[], bijlagen:r.bijlagen||[],
     themaCode:r.thema_code||'', bron:r.bron||null, bronSleutel:r.bron_sleutel||null, bronHash:r.bron_hash||null,
-    leidingTekst:r.leiding_tekst||'', materiaalAanvragen:r.materiaal_aanvragen||[]};
+    leidingTekst:r.leiding_tekst||'', materiaalAanvragen:r.materiaal_aanvragen||[],
+    ...(('code_gegevens' in r) ? {codeGegevens:r.code_gegevens||null} : {})};
 }
 async function haalRijenMetBron(tabel){
   let alles = [];
@@ -4115,6 +4118,7 @@ function renderOefeningDetails(postId, datumStr){
         ${heeftMailadres?`<button class="btn small ghost" data-action="mailOefenstaf" data-id="${o.id}">📧 Mail oefenstaf</button>`:''}
       </div>
       <div class="oef-detail-meta">Ploeg: <strong>${esc(ploeg?ploeg.naam:'—')}</strong> · Blokken: ${esc(blokNamen)} · Oefenleiding: ${o.oefenleidingType==='extern'?'Extern':'Intern'} — ${esc(stafTekst)}${o.vorm!=='praktijk'?' · Ruimte gereserveerd: '+(o.ruimteGereserveerd?'ja':'nee'):''}</div>
+      ${(()=>{ if(typeof odCodeGegevens!=='function') return ''; const g = odCodeGegevens(State.codeDetails, o.themaCode, o.postId, o.codeGegevens); const rg = g ? odCodeDetailsRegel(State.codeDetails, o.themaCode, o.postId, o.codeGegevens) : null; return (rg||(g&&g.toelichting)) ? `<div class="oef-detail-bijz">${rg?'📋 '+esc(rg):''}${g&&g.toelichting?(rg?'<br>':'')+'ℹ️ '+esc(g.toelichting).replace(/\n/g,'<br>'):''}</div>` : ''; })()}
       ${o.bijzonderheden?`<div class="oef-detail-bijz">${esc(o.bijzonderheden)}</div>`:''}
     </div>`;
   }).join('');
@@ -5244,7 +5248,23 @@ function openOefeningModal(existingId){
         </div>
       </div>
       ${existing && existing.bronSleutel ? `<div class="hint" style="margin:0 0 10px;">📄 Deze oefening komt uit het oefenplanning-document (${esc(existing.bron||'')}). Verandert het document voor deze oefening, dan worden thema, onderwerp, post, ploeg en leiding bij de volgende import bijgewerkt. Wat u hier aanvult (oefenkaart, bijzonderheden, bijlagen, materialen) blijft staan.${existing.leidingTekst?`<br>Leiding volgens het document: <strong>${esc(existing.leidingTekst)}</strong>`:''}${(existing.materiaalAanvragen||[]).length?`<br>Materiaal volgens het document: ${(existing.materiaalAanvragen||[]).map(a=>esc(a.soort)+': '+['besteld','bevestigd','specificatie'].filter(k=>a[k]).map(k=>k+' '+esc(a[k])).join(', ')).join(' · ')}`:''}</div>` : ''}
-      ${(()=>{ const cd = (existing && existing.themaCode && typeof odCodeDetailsRegel==='function') ? odCodeDetailsRegel(State.codeDetails, existing.themaCode, existing.postId) : null; return cd ? `<div class="hint" style="margin:0 0 10px;">📋 Volgens het oefendocument (${esc(existing.themaCode)}): ${esc(cd)}</div>` : ''; })()}
+      ${(()=>{
+        const g = (typeof odCodeGegevens==='function') ? (odCodeGegevens(State.codeDetails, existing&&existing.themaCode, existing&&existing.postId, existing&&existing.codeGegevens) || null) : null;
+        if(!State.codeGegevensKolom){
+          const cd = (existing && existing.themaCode && typeof odCodeDetailsRegel==='function') ? odCodeDetailsRegel(State.codeDetails, existing.themaCode, existing.postId) : null;
+          return cd ? `<div class="hint" style="margin:0 0 10px;">📋 Volgens het oefendocument (${esc(existing.themaCode)}): ${esc(cd)}${g&&g.toelichting?'<br>'+esc(g.toelichting).replace(/\n/g,'<br>'):''}</div>` : '';
+        }
+        const v = g || {oefenvorm:'', deelnemers:'', uitwerking_door:'', middelen:'', toelichting:'', aangepast:false};
+        return `<fieldset style="border:1px solid var(--border);border-radius:8px;padding:8px 10px 2px;margin:0 0 10px;">
+          <legend style="padding:0 6px;font-size:12px;">📋 Gegevens van de oefencode${existing&&existing.themaCode?' ('+esc(existing.themaCode)+')':''} — ${v.aangepast?'aangepast voor deze oefening':'volgens het oefendocument'}</legend>
+          <div class="field"><label>Oefenvorm</label><input type="text" name="cgVorm" value="${esc(v.oefenvorm)}" placeholder="bijv. praktijk / elementair"></div>
+          <div class="field"><label>Aantal deelnemers</label><input type="number" min="0" name="cgDeeln" value="${esc(v.deelnemers)}"></div>
+          <div class="field"><label>Uitwerking door</label><input type="text" name="cgDoor" value="${esc(v.uitwerking_door)}"></div>
+          <div class="field"><label>Middelen / materialen</label><input type="text" name="cgMidd" value="${esc(v.middelen)}"></div>
+          <div class="field"><label>Toelichting (o.a. uit de opmerkingen in het document)</label><textarea name="cgToel" rows="2">${esc(v.toelichting)}</textarea></div>
+          <div class="hint" style="margin:0 0 8px;">Wat u hier wijzigt geldt alleen voor deze oefening; de import van het document overschrijft het niet. Maakt u alles weer gelijk aan het document, dan volgt de oefening het document weer.</div>
+        </fieldset>`;
+      })()}
       <div class="field"><label>Bijzonderheden</label><textarea name="bijzonderheden">${existing?esc(existing.bijzonderheden||''):''}</textarea></div>
       ${State.agendaKolommen ? `
       <div class="field agenda-blok"><label>Kazerneagenda (Outlook)</label>
@@ -5444,6 +5464,12 @@ function openOefeningModal(existingId){
       blokken: fd.getAll('blokken'), bijzonderheden: fd.get('bijzonderheden').trim(),
       materialen: fd.getAll('materialen')
     };
+    if(State.codeGegevensKolom && fd.has('cgVorm')){
+      const cg = {oefenvorm:(fd.get('cgVorm')||'').trim(), deelnemers:parseInt(fd.get('cgDeeln'),10)||null, uitwerking_door:(fd.get('cgDoor')||'').trim(), middelen:(fd.get('cgMidd')||'').trim(), toelichting:(fd.get('cgToel')||'').trim()};
+      const basis = odCodeGegevens(State.codeDetails, existing&&existing.themaCode, data.postId, null);
+      const leeg = !(cg.oefenvorm||cg.deelnemers||cg.uitwerking_door||cg.middelen||cg.toelichting);
+      data.codeGegevens = (basis ? odCodeGegevensGelijk(cg, basis) : leeg) ? null : cg;   // gelijk aan het document = niets bewaren
+    }
     if(State.agendaKolommen){
       data.agendaPubliceren = fd.get('agendaPubliceren')==='on';
       data.startTijd = fd.get('startTijd')||null; data.eindTijd = fd.get('eindTijd')||null;
