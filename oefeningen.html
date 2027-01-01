@@ -971,7 +971,7 @@
       +'<div class="veld"><label id="fmOnderwerpLabel">Onderwerp</label><input type="text" id="fmOnderwerp" value="'+esc(e?e.onderwerp:(voor&&voor.catalogus?voor.catalogus.onderwerp:""))+'"></div>'
       +'<div id="fmCodesBlok" class="veld hidden"><label>Duikcodes (gescheiden door komma’s)</label><input type="text" id="fmCodes" placeholder="BRW-BWD.01, BRW-BWD.02" value="'+esc(e&&e.codes?e.codes.join(", "):"")+'"></div>'
       +'<div class="veld"><label>Oefenleider / instructeur</label><input type="text" id="fmLeiding" value="'+esc(e?e.leiding:(voor&&voor.catalogus&&voor.catalogus.uitwerking?voor.catalogus.uitwerking:""))+'"></div>'
-      +((e&&e.soort==="ploeg"&&S.codeGegevensKolom)?(function(){
+      +((e&&e.soort==="ploeg"&&S.codeGegevensKolom&&typeof odCodeGegevens==="function")?(function(){ try{
           var g=odCodeGegevens(S.codeDetails,e.code,e.postId,(e.raw&&e.raw.code_gegevens)||null)||{oefenvorm:"",deelnemers:"",uitwerking_door:"",middelen:"",toelichting:"",aangepast:false};
           return '<fieldset style="border:1px solid var(--border);border-radius:8px;padding:8px 10px 2px;margin:0 0 10px;"><legend style="padding:0 6px;font-size:12px;">\u{1F4CB} Gegevens van de oefencode'+(e.code?' ('+esc(e.code)+')':'')+' \u2014 '+(g.aangepast?"aangepast voor deze oefening":"volgens het oefendocument")+'</legend>'
             +'<div class="veld"><label>Oefenvorm</label><input type="text" id="fmCgVorm" value="'+esc(g.oefenvorm)+'" placeholder="bijv. praktijk / elementair"></div>'
@@ -980,6 +980,7 @@
             +'<div class="veld"><label>Middelen / materialen</label><input type="text" id="fmCgMidd" value="'+esc(g.middelen)+'"></div>'
             +'<div class="veld"><label>Toelichting (o.a. uit de opmerkingen in het document)</label><textarea id="fmCgToel" rows="2">'+esc(g.toelichting)+'</textarea></div>'
             +'<div class="hint" style="margin:0 0 8px;">Wat u hier wijzigt geldt alleen voor deze oefening; de import van het document overschrijft het niet. Maakt u alles weer gelijk aan het document, dan volgt de oefening het document weer.</div></fieldset>';
+          }catch(fout){ console.warn("gegevens van de oefencode niet getoond",fout); return ""; }
         })():"")
       +'<div id="fmBijzBlok" class="veld"><label>Bijzonderheden</label><textarea id="fmBijz">'+esc(e?e.bijz:(voor&&voor.catalogus&&voor.catalogus.materiaal?"Materiaal: "+voor.catalogus.materiaal:""))+'</textarea></div>'
       +(S.agendaKolommen ? '<div id="fmAgendaBlok" class="veld" style="border:1px solid #2E3843;border-radius:8px;padding:10px 12px;"><label>Kazerneagenda (Outlook)</label>'
@@ -1060,7 +1061,7 @@
   }
   // Gegevens van de oefencode uit het formulier: null = gelijk aan het document (niets bewaren), undefined = blok niet aanwezig.
   function leesCodeGegevens(e, postId){
-    var vEl=document.getElementById("fmCgVorm"); if(!vEl||!e) return undefined;
+    var vEl=document.getElementById("fmCgVorm"); if(!vEl||!e||typeof odCodeGegevens!=="function") return undefined;
     var cg={oefenvorm:vEl.value.trim(), deelnemers:parseInt(document.getElementById("fmCgDeeln").value,10)||null, uitwerking_door:document.getElementById("fmCgDoor").value.trim(), middelen:document.getElementById("fmCgMidd").value.trim(), toelichting:document.getElementById("fmCgToel").value.trim()};
     var basis=odCodeGegevens(S.codeDetails,e.code,postId,null);
     var leeg=!(cg.oefenvorm||cg.deelnemers||cg.uitwerking_door||cg.middelen||cg.toelichting);
