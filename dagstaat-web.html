@@ -4118,7 +4118,7 @@ function renderOefeningDetails(postId, datumStr){
         ${heeftMailadres?`<button class="btn small ghost" data-action="mailOefenstaf" data-id="${o.id}">📧 Mail oefenstaf</button>`:''}
       </div>
       <div class="oef-detail-meta">Ploeg: <strong>${esc(ploeg?ploeg.naam:'—')}</strong> · Blokken: ${esc(blokNamen)} · Oefenleiding: ${o.oefenleidingType==='extern'?'Extern':'Intern'} — ${esc(stafTekst)}${o.vorm!=='praktijk'?' · Ruimte gereserveerd: '+(o.ruimteGereserveerd?'ja':'nee'):''}</div>
-      ${(()=>{ if(typeof odCodeGegevens!=='function') return ''; const g = odCodeGegevens(State.codeDetails, o.themaCode, o.postId, o.codeGegevens); const rg = g ? odCodeDetailsRegel(State.codeDetails, o.themaCode, o.postId, o.codeGegevens) : null; return (rg||(g&&g.toelichting)) ? `<div class="oef-detail-bijz">${rg?'📋 '+esc(rg):''}${g&&g.toelichting?(rg?'<br>':'')+'ℹ️ '+esc(g.toelichting).replace(/\n/g,'<br>'):''}</div>` : ''; })()}
+      ${(()=>{ if(typeof odCodeGegevens!=='function') return ''; const g = odCodeGegevens(State.codeDetails, o.themaCode, o.postId, o.codeGegevens); const rg = g ? odCodeDetailsRegel(State.codeDetails, o.themaCode, o.postId, o.codeGegevens) : null; const it = odCodeInfoTekst(g); return (rg||it) ? `<div class="oef-detail-bijz">${rg?'📋 '+esc(rg):''}${it?(rg?'<br>':'')+'ℹ️ '+esc(it).replace(/\n/g,'<br>'):''}</div>` : ''; })()}
       ${o.bijzonderheden?`<div class="oef-detail-bijz">${esc(o.bijzonderheden)}</div>`:''}
     </div>`;
   }).join('');
@@ -5252,15 +5252,19 @@ function openOefeningModal(existingId){
         const g = (typeof odCodeGegevens==='function') ? (odCodeGegevens(State.codeDetails, existing&&existing.themaCode, existing&&existing.postId, existing&&existing.codeGegevens) || null) : null;
         if(!State.codeGegevensKolom){
           const cd = (existing && existing.themaCode && typeof odCodeDetailsRegel==='function') ? odCodeDetailsRegel(State.codeDetails, existing.themaCode, existing.postId) : null;
-          return cd ? `<div class="hint" style="margin:0 0 10px;">📋 Volgens het oefendocument (${esc(existing.themaCode)}): ${esc(cd)}${g&&g.toelichting?'<br>'+esc(g.toelichting).replace(/\n/g,'<br>'):''}</div>` : '';
+          return cd ? `<div class="hint" style="margin:0 0 10px;">📋 Volgens het oefendocument (${esc(existing.themaCode)}): ${esc(cd)}${odCodeInfoTekst(g)?'<br>'+esc(odCodeInfoTekst(g)).replace(/\n/g,'<br>'):''}</div>` : '';
         }
-        const v = g || {oefenvorm:'', deelnemers:'', uitwerking_door:'', middelen:'', toelichting:'', aangepast:false};
+        const v = g || {oefenvorm:'', deelnemers:'', frequentie:'', aantal_cyclus:'', uitwerking_door:'', middelen:'', wijziging:'', opmerking:'', toelichting:'', aangepast:false};
         return `<fieldset style="border:1px solid var(--border);border-radius:8px;padding:8px 10px 2px;margin:0 0 10px;">
           <legend style="padding:0 6px;font-size:12px;">📋 Gegevens van de oefencode${existing&&existing.themaCode?' ('+esc(existing.themaCode)+')':''} — ${v.aangepast?'aangepast voor deze oefening':'volgens het oefendocument'}</legend>
           <div class="field"><label>Oefenvorm</label><input type="text" name="cgVorm" value="${esc(v.oefenvorm)}" placeholder="bijv. praktijk / elementair"></div>
           <div class="field"><label>Aantal deelnemers</label><input type="number" min="0" name="cgDeeln" value="${esc(v.deelnemers)}"></div>
+          <div class="field"><label>Frequentie (oefeningen per piket / cyclus)</label><input type="text" name="cgFreq" value="${esc(v.frequentie)}"></div>
+          <div class="field"><label>Aantal keer in te plannen per cyclus</label><input type="text" name="cgAant" value="${esc(v.aantal_cyclus)}"></div>
           <div class="field"><label>Uitwerking door</label><input type="text" name="cgDoor" value="${esc(v.uitwerking_door)}"></div>
           <div class="field"><label>Middelen / materialen</label><input type="text" name="cgMidd" value="${esc(v.middelen)}"></div>
+          <div class="field"><label>Wijziging</label><input type="text" name="cgWijz" value="${esc(v.wijziging)}"></div>
+          <div class="field"><label>Opmerking (bijv. 2 groepen van 4 personen gelijktijdig)</label><input type="text" name="cgOpm" value="${esc(v.opmerking)}"></div>
           <div class="field"><label>Toelichting (o.a. uit de opmerkingen in het document)</label><textarea name="cgToel" rows="2">${esc(v.toelichting)}</textarea></div>
           <div class="hint" style="margin:0 0 8px;">Wat u hier wijzigt geldt alleen voor deze oefening; de import van het document overschrijft het niet. Maakt u alles weer gelijk aan het document, dan volgt de oefening het document weer.</div>
         </fieldset>`;
@@ -5465,9 +5469,9 @@ function openOefeningModal(existingId){
       materialen: fd.getAll('materialen')
     };
     if(State.codeGegevensKolom && fd.has('cgVorm')){
-      const cg = {oefenvorm:(fd.get('cgVorm')||'').trim(), deelnemers:parseInt(fd.get('cgDeeln'),10)||null, uitwerking_door:(fd.get('cgDoor')||'').trim(), middelen:(fd.get('cgMidd')||'').trim(), toelichting:(fd.get('cgToel')||'').trim()};
+      const cg = {oefenvorm:(fd.get('cgVorm')||'').trim(), deelnemers:parseInt(fd.get('cgDeeln'),10)||null, frequentie:(fd.get('cgFreq')||'').trim(), aantal_cyclus:(fd.get('cgAant')||'').trim(), uitwerking_door:(fd.get('cgDoor')||'').trim(), middelen:(fd.get('cgMidd')||'').trim(), wijziging:(fd.get('cgWijz')||'').trim(), opmerking:(fd.get('cgOpm')||'').trim(), toelichting:(fd.get('cgToel')||'').trim()};
       const basis = odCodeGegevens(State.codeDetails, existing&&existing.themaCode, data.postId, null);
-      const leeg = !(cg.oefenvorm||cg.deelnemers||cg.uitwerking_door||cg.middelen||cg.toelichting);
+      const leeg = !(cg.oefenvorm||cg.deelnemers||cg.frequentie||cg.aantal_cyclus||cg.uitwerking_door||cg.middelen||cg.wijziging||cg.opmerking||cg.toelichting);
       data.codeGegevens = (basis ? odCodeGegevensGelijk(cg, basis) : leeg) ? null : cg;   // gelijk aan het document = niets bewaren
     }
     if(State.agendaKolommen){
