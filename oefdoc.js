@@ -191,10 +191,12 @@ function odMateriaalSoort(groep){
         if(!code || /^code\s*:?$/i.test(code) || /^oefendag\s*\d/i.test(code)) continue;
         const vorm = cVorm>=0 ? txt(rij[cVorm]) : null;
         if(/^oefenvorm/i.test(vorm||'')) continue;
-        const item = {thema_code:code, post_id:post.id, onderwerp: cOnd>=0?txt(rij[cOnd]):null, oefenvorm:vorm, deelnemers: cDeel>=0?getal(rij[cDeel]):null,
+        // Niet-gelabelde kolom(men) tussen onderwerp en oefenvorm: korte opmerking, bijv. "2 groepen van 4 personen gelijktijdig".
+        const opmTxt = []; if(cOnd>=0 && cVorm>cOnd+1) for(let cc=cOnd+1; cc<cVorm; cc++){ const t2 = txt(rij[cc]); if(t2) opmTxt.push(t2); }
+        const item = {thema_code:code, post_id:post.id, opmerking: opmTxt.length?opmTxt.join(' '):null, onderwerp: cOnd>=0?txt(rij[cOnd]):null, oefenvorm:vorm, deelnemers: cDeel>=0?getal(rij[cDeel]):null,
           frequentie: cFreq>=0?txt(rij[cFreq]):null, aantal_cyclus: cAant>=0?txt(rij[cAant]):null, uitwerking_door: cDoor>=0?txt(rij[cDoor]):null,
           middelen: cMid>=0?txt(rij[cMid]):null, wijziging: cWijz>=0?txt(rij[cWijz]):null, toelichting: txt(opm(wsTab, r, cOnd))};
-        if(!(item.oefenvorm||item.deelnemers||item.uitwerking_door||item.middelen||item.wijziging||item.toelichting)) continue;
+        if(!(item.oefenvorm||item.deelnemers||item.uitwerking_door||item.middelen||item.wijziging||item.toelichting||item.opmerking||item.frequentie)) continue;
         const sl = code.toLowerCase()+'|'+post.id; if(gezien.has(sl)) continue; gezien.add(sl);
         res.items.push(item); n++;
       }
@@ -232,7 +234,7 @@ function odMateriaalSoort(groep){
   // Vergelijkt met wat al in de tabel staat (rijen uit oefen_code_details). Geeft {nieuw, gewijzigd, gelijk}.
   function odCodeDetailsVerschil(items, bestaand){
     const map = {}; (bestaand||[]).forEach(r=>{ map[String(r.thema_code).toLowerCase()+'|'+r.post_id] = r; });
-    const vel = ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging','toelichting'];
+    const vel = ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging','toelichting','opmerking'];
     const d = {nieuw:0, gewijzigd:0, gelijk:0};
     items.forEach(it=>{ const b = map[it.thema_code.toLowerCase()+'|'+it.post_id]; if(!b) d.nieuw++; else if(vel.some(k=>(b[k]==null?null:b[k])!==(it[k]==null?null:it[k]))) d.gewijzigd++; else d.gelijk++; });
     return d;
@@ -242,8 +244,9 @@ function odMateriaalSoort(groep){
   function odCodeGegevens(det, code, postId, eigen){
     const r = (det && code) ? det[String(code).toLowerCase().trim()+'|'+postId] : null;
     const bron = eigen || r; if(!bron) return null;
-    return {oefenvorm:bron.oefenvorm||'', deelnemers:bron.deelnemers||'', uitwerking_door:bron.uitwerking_door||'', middelen:bron.middelen||'',
-            toelichting:(eigen ? eigen.toelichting : (r&&r.toelichting))||'', aangepast:!!eigen};
+    const t = k=>(bron[k]==null?'':bron[k]);
+    return {oefenvorm:t('oefenvorm'), deelnemers:t('deelnemers'), frequentie:t('frequentie'), aantal_cyclus:t('aantal_cyclus'), uitwerking_door:t('uitwerking_door'),
+            middelen:t('middelen'), wijziging:t('wijziging'), opmerking:t('opmerking'), toelichting:eigen?t('toelichting'):(r&&r.toelichting)||'', aangepast:!!eigen};
   }
   // Eén regel tekst met de gegevens (leeg als onbekend). eigen = aangepaste gegevens van de oefening (mag leeg zijn).
   function odCodeDetailsRegel(det, code, postId, eigen){
@@ -251,14 +254,25 @@ function odMateriaalSoort(groep){
     const d = [];
     if(r.oefenvorm) d.push(r.oefenvorm);
     if(r.deelnemers) d.push(r.deelnemers+' deelnemers');
+    if(r.frequentie) d.push('frequentie: '+r.frequentie+'× per piket/cyclus');
+    if(r.aantal_cyclus) d.push('in te plannen: '+r.aantal_cyclus+'× per cyclus');
     if(r.uitwerking_door) d.push('uitwerking: '+r.uitwerking_door);
     if(r.middelen) d.push('middelen: '+r.middelen);
     return d.length ? d.join(' · ')+(r.aangepast?' (aangepast)':'') : null;
   }
+  // Losse aanvullingen onder de regel: opmerking, wijziging en toelichting (regels onder elkaar).
+  function odCodeInfoTekst(g){
+    if(!g) return '';
+    const d = [];
+    if(g.opmerking) d.push(g.opmerking);
+    if(g.wijziging) d.push('wijziging: '+g.wijziging);
+    if(g.toelichting) d.push(g.toelichting);
+    return d.join('\n');
+  }
   // Komt de ingevulde waarde overeen met die van de code? Dan hoeft er niets bij de oefening bewaard te worden (volgt het document).
   function odCodeGegevensGelijk(a, b){
     const n = v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
-    return ['oefenvorm','deelnemers','uitwerking_door','middelen','toelichting'].every(k=>n(a&&a[k])===n(b&&b[k]));
+    return ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging','opmerking','toelichting'].every(k=>n(a&&a[k])===n(b&&b[k]));
   }
 
   // ---- Status van de Outlook-synchronisatie per oefening (en per post) ----
@@ -625,6 +639,7 @@ window.odCodeDetailsVerschil = odCodeDetailsVerschil;
 window.odCodeDetailsRegel = odCodeDetailsRegel;
 window.odCodeGegevens = odCodeGegevens;
 window.odCodeGegevensGelijk = odCodeGegevensGelijk;
+window.odCodeInfoTekst = odCodeInfoTekst;
 window.odAgendaStatus = odAgendaStatus;
 window.odAgendaBadgeHtml = odAgendaBadgeHtml;
 window.odAgendaStatusRegelsHtml = odAgendaStatusRegelsHtml;
