@@ -506,7 +506,7 @@
       +'<div><div class="thema">'+(e.code?'<span class="code">'+esc(e.code)+'</span>':"")+esc(e.soort==="duik"?"Duikoefening":e.themaNaam)+'</div>'
       +(e.onderwerp?'<div class="onderwerp">'+esc(e.onderwerp)+'</div>':"")
       +documentenHtml(e)+agBadge
-      +((function(){ if(typeof odCodeGegevens!=="function") return ""; var eig=(e.raw&&e.raw.code_gegevens)||null; var g=odCodeGegevens(S.codeDetails,e.code,e.postId,eig), cd=g?odCodeDetailsRegel(S.codeDetails,e.code,e.postId,eig):null; if(!cd && !(g&&g.toelichting)) return ""; return '<div class="extra">'+(cd?'\u{1F4CB} '+esc(cd):"")+(g&&g.toelichting?(cd?'<br>':"")+'\u2139\uFE0F '+esc(g.toelichting).replace(/\n/g,"<br>"):"")+'</div>'; })())
+      +((function(){ if(typeof odCodeGegevens!=="function") return ""; var eig=(e.raw&&e.raw.code_gegevens)||null; var g=odCodeGegevens(S.codeDetails,e.code,e.postId,eig), cd=g?odCodeDetailsRegel(S.codeDetails,e.code,e.postId,eig):null; var it=odCodeInfoTekst(g); if(!cd && !it) return ""; return '<div class="extra">'+(cd?'\u{1F4CB} '+esc(cd):"")+(it?(cd?'<br>':"")+'\u2139\uFE0F '+esc(it).replace(/\n/g,"<br>"):"")+'</div>'; })())
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
       +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-kopieer="'+esc(e.soort+":"+e.id)+'">Kopiëren</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
@@ -972,12 +972,16 @@
       +'<div id="fmCodesBlok" class="veld hidden"><label>Duikcodes (gescheiden door komma’s)</label><input type="text" id="fmCodes" placeholder="BRW-BWD.01, BRW-BWD.02" value="'+esc(e&&e.codes?e.codes.join(", "):"")+'"></div>'
       +'<div class="veld"><label>Oefenleider / instructeur</label><input type="text" id="fmLeiding" value="'+esc(e?e.leiding:(voor&&voor.catalogus&&voor.catalogus.uitwerking?voor.catalogus.uitwerking:""))+'"></div>'
       +((e&&e.soort==="ploeg"&&S.codeGegevensKolom&&typeof odCodeGegevens==="function")?(function(){ try{
-          var g=odCodeGegevens(S.codeDetails,e.code,e.postId,(e.raw&&e.raw.code_gegevens)||null)||{oefenvorm:"",deelnemers:"",uitwerking_door:"",middelen:"",toelichting:"",aangepast:false};
+          var g=odCodeGegevens(S.codeDetails,e.code,e.postId,(e.raw&&e.raw.code_gegevens)||null)||{oefenvorm:"",deelnemers:"",frequentie:"",aantal_cyclus:"",uitwerking_door:"",middelen:"",wijziging:"",opmerking:"",toelichting:"",aangepast:false};
           return '<fieldset style="border:1px solid var(--border);border-radius:8px;padding:8px 10px 2px;margin:0 0 10px;"><legend style="padding:0 6px;font-size:12px;">\u{1F4CB} Gegevens van de oefencode'+(e.code?' ('+esc(e.code)+')':'')+' \u2014 '+(g.aangepast?"aangepast voor deze oefening":"volgens het oefendocument")+'</legend>'
             +'<div class="veld"><label>Oefenvorm</label><input type="text" id="fmCgVorm" value="'+esc(g.oefenvorm)+'" placeholder="bijv. praktijk / elementair"></div>'
             +'<div class="veld"><label>Aantal deelnemers</label><input type="number" min="0" id="fmCgDeeln" value="'+esc(g.deelnemers)+'"></div>'
+            +'<div class="veld"><label>Frequentie (oefeningen per piket / cyclus)</label><input type="text" id="fmCgFreq" value="'+esc(g.frequentie)+'"></div>'
+            +'<div class="veld"><label>Aantal keer in te plannen per cyclus</label><input type="text" id="fmCgAant" value="'+esc(g.aantal_cyclus)+'"></div>'
             +'<div class="veld"><label>Uitwerking door</label><input type="text" id="fmCgDoor" value="'+esc(g.uitwerking_door)+'"></div>'
             +'<div class="veld"><label>Middelen / materialen</label><input type="text" id="fmCgMidd" value="'+esc(g.middelen)+'"></div>'
+            +'<div class="veld"><label>Wijziging</label><input type="text" id="fmCgWijz" value="'+esc(g.wijziging)+'"></div>'
+            +'<div class="veld"><label>Opmerking (bijv. 2 groepen van 4 personen gelijktijdig)</label><input type="text" id="fmCgOpm" value="'+esc(g.opmerking)+'"></div>'
             +'<div class="veld"><label>Toelichting (o.a. uit de opmerkingen in het document)</label><textarea id="fmCgToel" rows="2">'+esc(g.toelichting)+'</textarea></div>'
             +'<div class="hint" style="margin:0 0 8px;">Wat u hier wijzigt geldt alleen voor deze oefening; de import van het document overschrijft het niet. Maakt u alles weer gelijk aan het document, dan volgt de oefening het document weer.</div></fieldset>';
           }catch(fout){ console.warn("gegevens van de oefencode niet getoond",fout); return ""; }
@@ -1062,9 +1066,9 @@
   // Gegevens van de oefencode uit het formulier: null = gelijk aan het document (niets bewaren), undefined = blok niet aanwezig.
   function leesCodeGegevens(e, postId){
     var vEl=document.getElementById("fmCgVorm"); if(!vEl||!e||typeof odCodeGegevens!=="function") return undefined;
-    var cg={oefenvorm:vEl.value.trim(), deelnemers:parseInt(document.getElementById("fmCgDeeln").value,10)||null, uitwerking_door:document.getElementById("fmCgDoor").value.trim(), middelen:document.getElementById("fmCgMidd").value.trim(), toelichting:document.getElementById("fmCgToel").value.trim()};
+    var cg={oefenvorm:vEl.value.trim(), deelnemers:parseInt(document.getElementById("fmCgDeeln").value,10)||null, frequentie:document.getElementById("fmCgFreq").value.trim(), aantal_cyclus:document.getElementById("fmCgAant").value.trim(), uitwerking_door:document.getElementById("fmCgDoor").value.trim(), middelen:document.getElementById("fmCgMidd").value.trim(), wijziging:document.getElementById("fmCgWijz").value.trim(), opmerking:document.getElementById("fmCgOpm").value.trim(), toelichting:document.getElementById("fmCgToel").value.trim()};
     var basis=odCodeGegevens(S.codeDetails,e.code,postId,null);
-    var leeg=!(cg.oefenvorm||cg.deelnemers||cg.uitwerking_door||cg.middelen||cg.toelichting);
+    var leeg=!(cg.oefenvorm||cg.deelnemers||cg.frequentie||cg.aantal_cyclus||cg.uitwerking_door||cg.middelen||cg.wijziging||cg.opmerking||cg.toelichting);
     return (basis?odCodeGegevensGelijk(cg,basis):leeg)?null:cg;
   }
   function vormVan(code, naam){ return (/\sth$/i.test(code||"") || /theorie/i.test(naam||"")) ? "theorie" : "praktijk"; }
