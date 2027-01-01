@@ -128,6 +128,93 @@ function odMateriaalSoort(groep){
     return kopie;
   }
 
+
+  // Codes die wel in het planningsblad staan maar niet in de themalijst: maak er thema's van (alleen toevoegen).
+  // Kleur en type worden afgeleid van een verwante code ("Duik di jan 27" -> "Duik di 1", "Duik XVR 3" -> "Duik XVR 1",
+  // "thema IBGS" -> de IBGS-reeks); lukt dat niet, dan grijs. Bestaande thema's worden nooit aangepast.
+  const OD_MAANDEN = {jan:1,januari:1,feb:2,februari:2,mrt:3,maart:3,apr:4,april:4,mei:5,jun:6,juni:6,jul:7,juli:7,aug:8,augustus:8,sep:9,sept:9,september:9,okt:10,oktober:10,nov:11,november:11,dec:12,december:12};
+  function odThemasVoorOnbekend(onbekendeCodes, onderwerpen, themaInfo, reedsNieuw){
+    const info = Object.assign({}, themaInfo||{});
+    (reedsNieuw||[]).forEach(t=>{ info[t.naam] = {code:t.code, kleur:t.kleur, type:t.type, volgorde:t.volgorde}; });
+    const perCode = {}; let maxVolg = 199; const namen = new Set();
+    Object.keys(info).forEach(n=>{ namen.add(n.toLowerCase()); const i = info[n]; if(i.code) perCode[odNorm(i.code).toLowerCase()] = i; if(typeof i.volgorde==='number' && i.volgorde<9999 && i.volgorde>maxVolg) maxVolg = i.volgorde; });
+    const zoek = c=>perCode[String(c).toLowerCase()];
+    const uit = [];
+    Object.keys(onbekendeCodes||{}).sort().forEach(code=>{
+      const c = odNorm(code); if(!c || zoek(c)) return;
+      let verwant = null, m;
+      if((m = c.match(/^duik\s+(di|do)\s+([a-zé]+)\b/i)) && OD_MAANDEN[m[2].toLowerCase()]) verwant = zoek('Duik '+m[1].toLowerCase()+' '+OD_MAANDEN[m[2].toLowerCase()]);
+      else if((m = c.match(/^duik\s+xvr\b/i))) verwant = zoek('Duik XVR 1') || zoek('Duik XVR 2');
+      else if((m = c.match(/^thema\s+(\S+)/i))){ const w = m[1].toLowerCase()+' '; const k = Object.keys(perCode).filter(x=>x.indexOf(w)===0 && x!==c.toLowerCase() && !perCode[x].automatisch).sort()[0]; if(k) verwant = perCode[k]; }
+      const duik = /^duik/i.test(c) || (verwant && verwant.type==='duik');
+      const onderwerp = odNorm((onderwerpen||{})[code]);
+      let naam = (!duik && onderwerp) ? onderwerp : c;
+      if(namen.has(naam.toLowerCase())) naam = c+' ('+(onderwerp||'nieuw')+')';
+      if(namen.has(naam.toLowerCase())) naam = c;
+      if(namen.has(naam.toLowerCase())) return;
+      namen.add(naam.toLowerCase()); maxVolg++;
+      const t = {code:c, naam, kleur:(verwant&&verwant.kleur)||(duik?'#00B0F0':'#AEAEAE'), type:duik?'duik':'ploeg', blokken:[], volgorde:maxVolg, automatisch:true};
+      perCode[c.toLowerCase()] = t; uit.push(t);
+    });
+    return uit;
+  }
+
+  // Per oefencode de gegevens uit de tabbladen "oefenmomenten <post>": oefenvorm, deelnemers, frequentie, uitwerking, middelen.
+  // posten = [{id,naam}]. Geeft {gevonden, items:[{thema_code, post_id, oefenvorm, deelnemers, frequentie, aantal_cyclus, uitwerking_door, middelen, wijziging}]}.
+  function odLeesCodeDetails(wb, XLSX, posten){
+    const res = {gevonden:false, items:[], bladen:[]};
+    const txt = v=>{ const t = odNorm(v); return t===''?null:t; };
+    const getal = v=>{ const n = parseInt(String(v==null?'':v).replace(/[^\d]/g,''),10); return isNaN(n)?null:n; };
+    (wb.SheetNames||[]).forEach(naam=>{
+      if(!/^oefenmomenten/i.test(naam)) return;
+      const kort = /noord/i.test(naam)?'noord':/zuid/i.test(naam)?'zuid':/ede/i.test(naam)?'ede':null;
+      const post = kort && (posten||[]).find(p=>odPostKort(p.naam)===kort);
+      if(!post) return;
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:''});
+      const kopIdx = aoa.findIndex(r=>Array.isArray(r) && /^code\s*:?$/i.test(odNorm(r[1]||'')) );
+      if(kopIdx<0) return;
+      const kop = aoa[kopIdx].map(c=>odNorm(c).toLowerCase());
+      const idx = f=>kop.findIndex(f);
+      const cCode = idx(h=>/^code/.test(h)), cOnd = idx(h=>/^onderwerp/.test(h)), cVorm = idx(h=>/^oefenvorm/.test(h)), cDeel = idx(h=>/^deelnemers/.test(h));
+      const cFreq = idx(h=>h==='oefening'), cAant = idx(h=>/^in te plannen/.test(h)), cDoor = idx(h=>/^uitwerking/.test(h)), cMid = idx(h=>/^middelen/.test(h)), cWijz = idx(h=>/^wijziging/.test(h));
+      const gezien = new Set(); let n = 0;
+      for(let r=kopIdx+1;r<aoa.length;r++){
+        const rij = aoa[r]; const code = odNorm(rij[cCode]);
+        if(!code || /^code\s*:?$/i.test(code) || /^oefendag\s*\d/i.test(code)) continue;
+        const vorm = cVorm>=0 ? txt(rij[cVorm]) : null;
+        if(/^oefenvorm/i.test(vorm||'')) continue;
+        const item = {thema_code:code, post_id:post.id, onderwerp: cOnd>=0?txt(rij[cOnd]):null, oefenvorm:vorm, deelnemers: cDeel>=0?getal(rij[cDeel]):null,
+          frequentie: cFreq>=0?txt(rij[cFreq]):null, aantal_cyclus: cAant>=0?txt(rij[cAant]):null, uitwerking_door: cDoor>=0?txt(rij[cDoor]):null,
+          middelen: cMid>=0?txt(rij[cMid]):null, wijziging: cWijz>=0?txt(rij[cWijz]):null};
+        if(!(item.oefenvorm||item.deelnemers||item.uitwerking_door||item.middelen||item.wijziging)) continue;
+        const sl = code.toLowerCase()+'|'+post.id; if(gezien.has(sl)) continue; gezien.add(sl);
+        res.items.push(item); n++;
+      }
+      res.bladen.push({naam, post_id:post.id, aantal:n});
+    });
+    res.gevonden = res.items.length>0;
+    return res;
+  }
+  // Vergelijkt met wat al in de tabel staat (rijen uit oefen_code_details). Geeft {nieuw, gewijzigd, gelijk}.
+  function odCodeDetailsVerschil(items, bestaand){
+    const map = {}; (bestaand||[]).forEach(r=>{ map[String(r.thema_code).toLowerCase()+'|'+r.post_id] = r; });
+    const vel = ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging'];
+    const d = {nieuw:0, gewijzigd:0, gelijk:0};
+    items.forEach(it=>{ const b = map[it.thema_code.toLowerCase()+'|'+it.post_id]; if(!b) d.nieuw++; else if(vel.some(k=>(b[k]==null?null:b[k])!==(it[k]==null?null:it[k]))) d.gewijzigd++; else d.gelijk++; });
+    return d;
+  }
+  // Eén regel tekst met de gegevens van een code bij een post (leeg als onbekend). details = {"code|post": rij}
+  function odCodeDetailsRegel(det, code, postId){
+    if(!det || !code) return null;
+    const r = det[String(code).toLowerCase().trim()+'|'+postId]; if(!r) return null;
+    const d = [];
+    if(r.oefenvorm) d.push(r.oefenvorm);
+    if(r.deelnemers) d.push(r.deelnemers+' deelnemers');
+    if(r.uitwerking_door) d.push('uitwerking: '+r.uitwerking_door);
+    if(r.middelen) d.push('middelen: '+r.middelen);
+    return d.length ? d.join(' · ') : null;
+  }
+
   // ---- Status van de Outlook-synchronisatie per oefening (en per post) ----
   // o: oefening (camelCase of kolomnamen); ks: koppelingsrijen van deze oefening; actief: hoofdschakelaar.
   // Vier toestanden: ok (gesynchroniseerd), wacht (wacht op synchronisatie), fout (synchronisatiefout), uit (publicatie uitgeschakeld).
@@ -181,7 +268,7 @@ function odMateriaalSoort(groep){
   }
 
   function parseOefenplanningDocument(aoa, ctx){
-  const res = {items:[], feestdagen:[], onbekendeCodes:{}, onbekendePosten:{}, onbekendePloegen:{}, materiaalGenegeerd:0, namenGekoppeld:0, namenTekst:0, rijenMetDatum:0, fout:null, bron:null, jaar:null};
+  const res = {items:[], feestdagen:[], onbekendeCodes:{}, onbekendeOnderwerp:{}, onbekendePosten:{}, onbekendePloegen:{}, materiaalGenegeerd:0, namenGekoppeld:0, namenTekst:0, rijenMetDatum:0, fout:null, bron:null, jaar:null};
   const kopIdx = aoa.findIndex(r=>Array.isArray(r) && r.some(c=>odNorm(c).toLowerCase()==='datum') && r.some(c=>odNorm(c).toLowerCase()==='piket'));
   if(kopIdx<0){ res.fout = 'Kon de koptekstrij (met "datum" en "piket") niet vinden.'; return res; }
   const kop = aoa[kopIdx].map(c=>odNorm(c).toLowerCase());
@@ -254,6 +341,7 @@ function odMateriaalSoort(groep){
       let type = info ? info.type : 'ploeg';
       if(!info){
         res.onbekendeCodes[thema] = (res.onbekendeCodes[thema]||0)+1;
+        if(onderwerp && !res.onbekendeOnderwerp[thema]) res.onbekendeOnderwerp[thema] = onderwerp;
         if(/BWD|^duikoefening/i.test(onderwerp)) type = 'duik';
       }
       const themaNaam = info ? info.naam : thema;
@@ -485,6 +573,10 @@ window.odDuikCodes = odDuikCodes;
 window.odMateriaalSoort = odMateriaalSoort;
 window.parseOefenplanningDocument = parseOefenplanningDocument;
 window.odLeesLegenda = odLeesLegenda;
+window.odThemasVoorOnbekend = odThemasVoorOnbekend;
+window.odLeesCodeDetails = odLeesCodeDetails;
+window.odCodeDetailsVerschil = odCodeDetailsVerschil;
+window.odCodeDetailsRegel = odCodeDetailsRegel;
 window.odAgendaStatus = odAgendaStatus;
 window.odAgendaBadgeHtml = odAgendaBadgeHtml;
 window.odAgendaStatusRegelsHtml = odAgendaStatusRegelsHtml;
