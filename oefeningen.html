@@ -325,6 +325,10 @@
     }
     S.oef=q[0]; S.duik=q[1]; S.themas=q[2].data||[]; S.posten=q[3].data||[]; S.ploegen=q[4].data||[];
     S.themaInfo={}; S.themas.forEach(function(t){ S.themaInfo[t.naam]={code:t.code||"",kleur:t.kleur||"",type:t.type||"ploeg",blokken:t.standaard_blokken||[],volgorde:t.volgorde==null?9999:t.volgorde}; });
+    S.codeDetails={}; S.codeDetailsRijen=[]; S.codeDetailsBeschikbaar=false;
+    try{ var cdr=await supa.from("oefen_code_details").select("*").limit(5000);
+      if(!cdr.error && cdr.data){ S.codeDetailsBeschikbaar=true; S.codeDetailsRijen=cdr.data; cdr.data.forEach(function(r){ S.codeDetails[String(r.thema_code).toLowerCase().trim()+"|"+r.post_id]=r; }); }
+    }catch(e){ console.warn("oefen_code_details niet geladen",e); }
     var volg={noord:1,zuid:2,ede:3};
     S.posten.sort(function(a,b){ return (volg[odPostKort(a.naam)]||9)-(volg[odPostKort(b.naam)]||9) || a.naam.localeCompare(b.naam); });
     S.ploegen.sort(function(a,b){ return String(a.naam).localeCompare(String(b.naam)); });
@@ -501,6 +505,7 @@
       +'<div><div class="thema">'+(e.code?'<span class="code">'+esc(e.code)+'</span>':"")+esc(e.soort==="duik"?"Duikoefening":e.themaNaam)+'</div>'
       +(e.onderwerp?'<div class="onderwerp">'+esc(e.onderwerp)+'</div>':"")
       +documentenHtml(e)+agBadge
+      +((function(){ var cd=(typeof odCodeDetailsRegel==="function")?odCodeDetailsRegel(S.codeDetails,e.code,e.postId):null; return cd?'<div class="extra">\u{1F4CB} '+esc(cd)+'</div>':""; })())
       +'<div class="extra">'+(e.soort==="duik"&&e.codes&&e.codes.length?esc(e.codes.join(", "))+(e.leiding||e.bijz?" \u00b7 ":""):"")+(e.leiding?"Leiding: "+esc(e.leiding):"")+(e.bijz?(e.leiding?" · ":"")+"Bijzonderheden: "+esc(e.bijz):"")+(mat?((e.leiding||e.bijz)?" · ":"")+mat:"")+'</div></div>'
       +'<div class="acties">'+(S.mag?'<button class="btn klein" data-bewerk="'+esc(e.soort+":"+e.id)+'">Bewerken</button><button class="btn klein" data-kopieer="'+esc(e.soort+":"+e.id)+'">Kopiëren</button><button class="btn klein" data-verwijder="'+esc(e.soort+":"+e.id)+'">Verwijderen</button>':"")+'</div></div>';
   }
@@ -1159,20 +1164,29 @@
   async function importeer(file){
     if(typeof parseOefenplanningDocument!=="function"){ alert("Het bestand oefdoc.js is niet geladen. Zet oefdoc.js in dezelfde map als deze pagina."); return; }
     if(!Object.keys(S.themaInfo).some(function(n){return S.themaInfo[n].code;})){ alert("De themalijst bevat nog geen codes. Voer eerst sql-oefenplanning/1-oefenplanning-document.sql uit."); return; }
-    var aoa, legendaDiff={nieuw:[],naamVerschil:[]};
+    var aoa, legendaDiff={nieuw:[],naamVerschil:[]}, codeDet={gevonden:false,items:[],bladen:[]};
     try{
       var wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true,cellStyles:true});
       try{ var lg=(typeof odLeesLegenda==="function")?odLeesLegenda(wb,XLSX):{gevonden:false}; if(lg.gevonden) legendaDiff=odLegendaVerschil(lg,S.themaInfo); }catch(e){ console.warn("legenda niet gelezen",e); }
+      try{ if(typeof odLeesCodeDetails==="function") codeDet=odLeesCodeDetails(wb,XLSX,S.posten.map(function(p){return {id:p.id,naam:p.naam};})); }catch(e){ console.warn("oefenmomenten-tabbladen niet gelezen",e); }
       var naam=wb.SheetNames.find(function(n){return /^oefenplanning|oefenjaar/i.test(n);}) || wb.SheetNames.find(function(n){return /oefenplanning/i.test(n);}) || wb.SheetNames[0];
       aoa=XLSX.utils.sheet_to_json(wb.Sheets[naam],{header:1,defval:"",cellDates:true});
     }catch(err){ alert("Kon het bestand niet lezen: "+err.message); return; }
-    var parsed=parseOefenplanningDocument(aoa,{posten:S.posten.map(function(p){return {id:p.id,naam:p.naam};}), ploegen:S.ploegen.map(function(p){return {id:p.id,naam:p.naam,postId:p.post_id};}),
-      themaInfo:(typeof odThemaInfoMet==="function"?odThemaInfoMet(S.themaInfo,legendaDiff.nieuw):S.themaInfo), personen:[]});
+    function maakParse(){ return parseOefenplanningDocument(aoa,{posten:S.posten.map(function(p){return {id:p.id,naam:p.naam};}), ploegen:S.ploegen.map(function(p){return {id:p.id,naam:p.naam,postId:p.post_id};}),
+      themaInfo:(typeof odThemaInfoMet==="function"?odThemaInfoMet(S.themaInfo,legendaDiff.nieuw):S.themaInfo), personen:[]}); }
+    var parsed=maakParse();
+    // Codes die wel in het planningsblad staan maar nog niet in de themalijst: automatisch toevoegen (alleen toevoegen).
+    if(!parsed.fout && Object.keys(parsed.onbekendeCodes).length && typeof odThemasVoorOnbekend==="function"){
+      var extra=odThemasVoorOnbekend(parsed.onbekendeCodes, parsed.onbekendeOnderwerp, S.themaInfo, legendaDiff.nieuw);
+      if(extra.length){ legendaDiff.nieuw=legendaDiff.nieuw.concat(extra); parsed=maakParse(); }
+    }
     if(parsed.fout){ alert("Dit lijkt niet het oefenplanning-document: "+parsed.fout); return; }
     var bestaandPloeg, bestaandDuik;
     try{ bestaandPloeg=(await haalBron("oefeningen")).map(oefVanDb); bestaandDuik=await haalBron("duik_oefeningen"); }
     catch(err){ alert("Kon de bestaande oefeningen niet ophalen: "+(err.message||err)); return; }
     var dv=vergelijkOefenplanningDocument(parsed,bestaandPloeg,bestaandDuik,sleutelVan(new Date()));
+    var cdV=codeDet.gevonden?odCodeDetailsVerschil(codeDet.items,S.codeDetailsRijen||[]):{nieuw:0,gewijzigd:0,gelijk:0};
+    var cdOpslaan=S.codeDetailsBeschikbaar?(cdV.nieuw+cdV.gewijzigd):0;
     var nPloeg=parsed.items.filter(function(i){return i.type!=="duik";}).length, nDuik=parsed.items.length-nPloeg;
     var w=[];
     var onb=Object.keys(parsed.onbekendeCodes); if(onb.length) w.push("Themacode(s) niet in de themalijst (komen binnen zonder kleur): <strong>"+onb.map(esc).join(", ")+"</strong>.");
@@ -1191,10 +1205,11 @@
         +(legendaDiff.nieuw.length?'<div>🆕 <strong>'+legendaDiff.nieuw.length+'</strong> code(s) staan nog niet in de themalijst en worden bij het inladen toegevoegd: '+esc(legendaDiff.nieuw.slice(0,12).map(function(t){return t.code;}).join(", "))+(legendaDiff.nieuw.length>12?' … en '+(legendaDiff.nieuw.length-12)+' meer':'')+'.</div>':'')
         +(legendaDiff.naamVerschil.length?'<div>ℹ️ '+legendaDiff.naamVerschil.length+' code(s) heten in het tabblad anders dan in de themalijst (niet aangepast): '+esc(legendaDiff.naamVerschil.slice(0,5).map(function(v){return v.code+": “"+v.legenda+"” ↔ “"+v.lijst+"”";}).join("; "))+(legendaDiff.naamVerschil.length>5?' …':'')+'.</div>':'')
         +'</div>':"")
+      +(codeDet.gevonden?'<div class="blok"><div class="kop">Gegevens per oefencode (tabbladen oefenmomenten)</div><div>📋 <strong>'+codeDet.items.length+'</strong> oefencodes gelezen uit '+codeDet.bladen.length+' tabblad(en) (oefenvorm, deelnemers, frequentie, uitwerking, middelen).'+(S.codeDetailsBeschikbaar?' 🆕 '+cdV.nieuw+' nieuw · ✏️ '+cdV.gewijzigd+' gewijzigd · ✔ '+cdV.gelijk+' ongewijzigd. Ze worden getoond bij de oefening.':'')+'</div>'+(S.codeDetailsBeschikbaar?'':'<div class="waarschuw">⚠ De database heeft de tabel voor deze gegevens nog niet. Voer eerst sql-oefenplanning/7-gegevens-per-oefencode.sql uit en ververs de pagina; het inladen zelf werkt wel.</div>')+'</div>':"")
       +(w.length?'<div class="blok"><div class="kop">Let op</div>'+w.map(function(x){return '<div class="waarschuw">⚠ '+x+'</div>';}).join("")+'</div>':"")
       +(dv.gewijzigd.length?'<div class="blok"><div class="kop">Gewijzigd (eerste 10)</div>'+lijst(dv.gewijzigd,10,function(g){return '<div>'+esc(g.item.datum)+' · '+esc(postNaam(g.item.postId))+' · '+esc(g.item.themaCode)+' — '+esc(g.item.welke)+'</div>';})+'</div>':"")
       +(dv.verwijderen.length?'<div class="blok"><div class="kop">Worden verwijderd (eerste 10)</div>'+lijst(dv.verwijderen,10,function(v){return '<div>'+esc(v.rij.datum)+' · '+esc(v.soort)+' · '+esc(v.reden)+'</div>';})+'</div>':"")
-      +'<div class="modal-knoppen"><button class="btn" id="imAnnuleer">Annuleren</button><button class="btn btn-primary" id="imGo"'+((dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length)?"":" disabled")+'>✅ Inladen</button></div></div></div>';
+      +'<div class="modal-knoppen"><button class="btn" id="imAnnuleer">Annuleren</button><button class="btn btn-primary" id="imGo"'+((dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length+cdOpslaan)?"":" disabled")+'>✅ Inladen</button></div></div></div>';
     document.getElementById("modalHouder").innerHTML=h;
     document.getElementById("imAnnuleer").onclick=sluitModal;
     document.getElementById("imGo").onclick=async function(){
@@ -1207,9 +1222,20 @@
           if(tr.error) throw new Error("Themalijst bijwerken mislukt: "+tr.error.message);
           legendaDiff.nieuw.forEach(function(t){ S.themaInfo[t.naam]={code:t.code,kleur:t.kleur,type:t.type,blokken:[],volgorde:t.volgorde}; });
         }
-        var res=await voerImportUit(parsed, dv, function(t){ knop.textContent=t; });
+        if(cdOpslaan){
+          knop.textContent="Gegevens per oefencode opslaan…";
+          var nuIso=new Date().toISOString();
+          var cdRijen=codeDet.items.map(function(r){ return Object.assign({},r,{bijgewerkt_op:nuIso}); });
+          for(var ci=0;ci<cdRijen.length;ci+=200){
+            var cr=await supa.from("oefen_code_details").upsert(cdRijen.slice(ci,ci+200),{onConflict:"thema_code,post_id"});
+            if(cr.error) throw new Error("Gegevens per oefencode opslaan mislukt: "+cr.error.message);
+          }
+          cdRijen.forEach(function(r){ S.codeDetails[String(r.thema_code).toLowerCase().trim()+"|"+r.post_id]=r; });
+          S.codeDetailsRijen=Object.keys(S.codeDetails).map(function(k){return S.codeDetails[k];});
+        }
+        var res=(dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length)?await voerImportUit(parsed, dv, function(t){ knop.textContent=t; }):{nieuw:0,gewijzigd:0,verwijderd:0,wachtrij:0};
         sluitModal(); render();
-        alert("Klaar.\n\n"+res.nieuw+" nieuw, "+res.gewijzigd+" bijgewerkt, "+res.verwijderd+" verwijderd."+(res.wachtrij?"\n\n"+res.wachtrij+" ploegoefening(en) moeten nog in de dagplanning worden gezet: open Dagstaat → Oefenrooster → Nu plaatsen.":""));
+        alert("Klaar.\n\n"+res.nieuw+" nieuw, "+res.gewijzigd+" bijgewerkt, "+res.verwijderd+" verwijderd."+(cdOpslaan?"\n"+cdOpslaan+" oefencode(s) met gegevens bijgewerkt.":"")+(res.wachtrij?"\n\n"+res.wachtrij+" ploegoefening(en) moeten nog in de dagplanning worden gezet: open Dagstaat → Oefenrooster → Nu plaatsen.":""));
       }catch(err){ console.error(err); alert("Het inladen is onderbroken: "+(err.message||err)+"\n\nHet is veilig om het bestand opnieuw in te laden; wat al is gelukt wordt dan niet dubbel gezet."); knop.disabled=false; knop.textContent="✅ Opnieuw proberen"; }
     };
   }
