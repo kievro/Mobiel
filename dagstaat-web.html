@@ -1292,6 +1292,12 @@ async function loadAll(overslaanDag){
     State.themaInfo[r.naam] = {code:r.code||'', kleur:r.kleur||'', type:r.type||'ploeg', blokken:r.standaard_blokken||[], volgorde:r.volgorde==null?9999:r.volgorde};
   });
   if(themasResultaat && themasResultaat.error){ if(!State.laadFouten) State.laadFouten=[]; State.laadFouten.push('oefen_themas'); }
+  // Gegevens per oefencode (oefenvorm, deelnemers, uitwerking, middelen) uit de tabbladen van het oefendocument. Ontbreekt de tabel nog, dan gaat alles gewoon door.
+  State.codeDetails = {}; State.codeDetailsRijen = []; State.codeDetailsBeschikbaar = false;
+  try{
+    const cdr = await supa.from('oefen_code_details').select('*').limit(5000);
+    if(!cdr.error && cdr.data){ State.codeDetailsBeschikbaar = true; State.codeDetailsRijen = cdr.data; cdr.data.forEach(r=>{ State.codeDetails[String(r.thema_code).toLowerCase().trim()+'|'+r.post_id] = r; }); }
+  }catch(e){ console.warn('[dagplanning] oefen_code_details niet geladen:', e); }
   // Kolomnamen (snake_case) terugvertalen naar de veldnamen die de rest van
   // de app al overal gebruikt (camelCase) -- zo hoeft verder nergens anders
   // in de code iets te veranderen.
@@ -2617,7 +2623,7 @@ async function openOefDocImportModal(file){
   const probe = await supa.from('oefeningen').select('bron_sleutel').limit(1);
   if(probe.error){ alert('De database heeft de nieuwe kolommen nog niet.\n\nVoer eerst sql-oefenplanning/1-oefenplanning-document.sql uit in de SQL Editor van Supabase, ververs daarna deze pagina en probeer het opnieuw.'); return; }
   if(!Object.values(State.themaInfo||{}).some(i=>i.code)){ alert('De themalijst bevat nog geen codes uit het oefenplanning-document.\n\nVoer sql-oefenplanning/1-oefenplanning-document.sql uit, ververs daarna deze pagina en probeer het opnieuw.'); return; }
-  let aoa, legendaDiff = {nieuw:[], naamVerschil:[]}, legendaGevonden = false;
+  let aoa, legendaDiff = {nieuw:[], naamVerschil:[]}, legendaGevonden = false, codeDet = {gevonden:false, items:[], bladen:[]};
   try{
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, {type:'array', cellDates:true, cellStyles:true});
@@ -2626,11 +2632,20 @@ async function openOefDocImportModal(file){
       legendaGevonden = lg.gevonden;
       if(lg.gevonden) legendaDiff = odLegendaVerschil(lg, State.themaInfo||{});
     }catch(e){ console.warn('[dagplanning] legenda niet gelezen:', e); }
+    try{ if(typeof odLeesCodeDetails==='function') codeDet = odLeesCodeDetails(wb, XLSX, State.config.posten||[]); }catch(e){ console.warn('[dagplanning] oefenmomenten-tabbladen niet gelezen:', e); }
     const naam = wb.SheetNames.find(n=>/oefenplanning|oefenjaar/i.test(n)) || wb.SheetNames[0];
     aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:'', cellDates:true});
   }catch(err){ alert('Kon het bestand niet lezen: '+err.message); return; }
-  const parsed = parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:(typeof odThemaInfoMet==='function'?odThemaInfoMet(State.themaInfo||{}, legendaDiff.nieuw):(State.themaInfo||{})), personen:State.personen, genereerEmail});
+  const maakParse = ()=>parseOefenplanningDocument(aoa, {posten:State.config.posten, ploegen:State.config.ploegen, themaInfo:(typeof odThemaInfoMet==='function'?odThemaInfoMet(State.themaInfo||{}, legendaDiff.nieuw):(State.themaInfo||{})), personen:State.personen, genereerEmail});
+  let parsed = maakParse();
+  // Codes die wel in het planningsblad staan maar nog niet in de themalijst: automatisch toevoegen (alleen toevoegen, nooit wijzigen).
+  if(!parsed.fout && Object.keys(parsed.onbekendeCodes).length && typeof odThemasVoorOnbekend==='function'){
+    const extra = odThemasVoorOnbekend(parsed.onbekendeCodes, parsed.onbekendeOnderwerp, State.themaInfo||{}, legendaDiff.nieuw);
+    if(extra.length){ legendaDiff.nieuw = legendaDiff.nieuw.concat(extra); parsed = maakParse(); }
+  }
   if(parsed.fout){ alert('Dit lijkt niet het oefenplanning-document: '+parsed.fout); return; }
+  const cdVerschil = codeDet.gevonden ? odCodeDetailsVerschil(codeDet.items, State.codeDetailsRijen||[]) : {nieuw:0, gewijzigd:0, gelijk:0};
+  const cdOpslaan = State.codeDetailsBeschikbaar ? cdVerschil.nieuw + cdVerschil.gewijzigd : 0;
   let bestaandPloeg, bestaandDuik;
   try{
     bestaandPloeg = (await haalRijenMetBron('oefeningen')).map(oefeningVanDbRij);
@@ -2677,13 +2692,17 @@ async function openOefDocImportModal(file){
       <div class="log-item">Oefenleiders: ${parsed.namenGekoppeld} gekoppeld aan een persoon uit de personeelslijst; functies en afspraken zoals "DI / DPL" of "werkplan A-piket" blijven als tekst bij de oefening staan.</div>
     </div>
     ${legendaBlok}
+    ${codeDet.gevonden?`<div class="post-block"><div class="eyebrow">Gegevens per oefencode (tabbladen oefenmomenten)</div>
+      <div class="log-item">📋 <strong>${codeDet.items.length}</strong> oefencodes gelezen uit ${codeDet.bladen.length} tabblad(en) (oefenvorm, deelnemers, frequentie, uitwerking, middelen).${State.codeDetailsBeschikbaar?` 🆕 ${cdVerschil.nieuw} nieuw · ✏️ ${cdVerschil.gewijzigd} gewijzigd · ✔ ${cdVerschil.gelijk} ongewijzigd. Ze worden getoond bij de oefening.`:''}</div>
+      ${State.codeDetailsBeschikbaar?'':`<div class="log-item" style="color:var(--amber);">⚠ De database heeft de tabel voor deze gegevens nog niet. Voer eerst sql-oefenplanning/7-gegevens-per-oefencode.sql uit en ververs deze pagina; de import zelf werkt wel.</div>`}
+    </div>`:''}
     ${waarschuwingen.length?`<div class="post-block"><div class="eyebrow">Let op</div>${waarschuwingen.map(w=>`<div class="log-item" style="color:var(--amber);">⚠ ${w}</div>`).join('')}</div>`:''}
     ${Object.keys(perPost).length?`<div class="post-block"><div class="eyebrow">Nieuw en gewijzigd per post</div>${Object.keys(perPost).sort().map(k=>`<div class="log-item">${esc(k)}: ${perPost[k]}</div>`).join('')}</div>`:''}
     ${dv.gewijzigd.length?`<div class="post-block"><div class="eyebrow">Gewijzigd (eerste 10)</div>${lijst(dv.gewijzigd,10,g=>`<div class="log-item">${esc(g.item.datum)} · ${esc(postNaam(g.item.postId))} · ${esc(g.item.themaCode)} — ${esc(g.item.welke)}</div>`)}</div>`:''}
     ${dv.verwijderen.length?`<div class="post-block"><div class="eyebrow">Worden verwijderd (eerste 10)</div>${lijst(dv.verwijderen,10,v=>`<div class="log-item">${esc(v.rij.datum)} · ${esc(v.soort==='duik'?'duik':'ploeg')} · ${esc(v.rij.thema||v.rij.omschrijving||'')} (${esc(v.reden)})</div>`)}</div>`:''}
     <div class="modal-actions">
       <button type="button" class="btn ghost" data-close="modal">Annuleren</button>
-      <button type="button" class="btn primary" id="btnBevestigOefDoc" ${(dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length)?'':'disabled'}>✅ Importeren</button>
+      <button type="button" class="btn primary" id="btnBevestigOefDoc" ${(dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length+cdOpslaan)?'':'disabled'}>✅ Importeren</button>
     </div>`;
   document.getElementById('modalOverlay').classList.remove('hidden');
   document.getElementById('btnBevestigOefDoc').addEventListener('click', async ()=>{
@@ -2700,9 +2719,20 @@ async function openOefDocImportModal(file){
           if(!State.config.themas.includes(t.naam)) State.config.themas.push(t.naam);
         });
       }
-      const uitkomst = await voerOefDocImportUit(parsed, dv, t=>{ knop.textContent = t; });
+      if(cdOpslaan){
+        knop.textContent = 'Gegevens per oefencode opslaan…';
+        const nuIso = new Date().toISOString();
+        const cdRijen = codeDet.items.map(r=>Object.assign({}, r, {bijgewerkt_op:nuIso}));
+        for(let i=0;i<cdRijen.length;i+=200){
+          const { error: cdFout } = await supa.from('oefen_code_details').upsert(cdRijen.slice(i,i+200), {onConflict:'thema_code,post_id'});
+          if(cdFout) throw new Error('Gegevens per oefencode opslaan mislukt: '+cdFout.message);
+        }
+        cdRijen.forEach(r=>{ State.codeDetails[String(r.thema_code).toLowerCase().trim()+'|'+r.post_id] = r; });
+        State.codeDetailsRijen = Object.keys(State.codeDetails).map(k=>State.codeDetails[k]);
+      }
+      const uitkomst = (dv.nieuw.length+dv.gewijzigd.length+dv.verwijderen.length) ? await voerOefDocImportUit(parsed, dv, t=>{ knop.textContent = t; }) : {nieuw:0, gewijzigd:0, verwijderd:0, dagenOvergeslagen:0};
       closeModal(); render();
-      alert(`Klaar.\n\n${uitkomst.nieuw} nieuw, ${uitkomst.gewijzigd} bijgewerkt, ${uitkomst.verwijderd} verwijderd.` + (uitkomst.dagenOvergeslagen?`\n\nLet op: ${uitkomst.dagenOvergeslagen} dag(en) in de dagplanning zijn niet bijgewerkt omdat iemand anders die dag tegelijk wijzigde. Importeer het bestand nog een keer.`:''));
+      alert(`Klaar.\n\n${uitkomst.nieuw} nieuw, ${uitkomst.gewijzigd} bijgewerkt, ${uitkomst.verwijderd} verwijderd.` + (cdOpslaan?`\n${cdOpslaan} oefencode(s) met gegevens bijgewerkt.`:'') + (uitkomst.dagenOvergeslagen?`\n\nLet op: ${uitkomst.dagenOvergeslagen} dag(en) in de dagplanning zijn niet bijgewerkt omdat iemand anders die dag tegelijk wijzigde. Importeer het bestand nog een keer.`:''));
     }catch(err){
       console.error('[dagplanning] import oefenplanning-document mislukt:', err);
       alert('De import is onderbroken: '+(err.message||err)+'\n\nHet is veilig om het bestand opnieuw te importeren; wat al is gelukt wordt dan niet dubbel gezet.');
@@ -5214,6 +5244,7 @@ function openOefeningModal(existingId){
         </div>
       </div>
       ${existing && existing.bronSleutel ? `<div class="hint" style="margin:0 0 10px;">📄 Deze oefening komt uit het oefenplanning-document (${esc(existing.bron||'')}). Verandert het document voor deze oefening, dan worden thema, onderwerp, post, ploeg en leiding bij de volgende import bijgewerkt. Wat u hier aanvult (oefenkaart, bijzonderheden, bijlagen, materialen) blijft staan.${existing.leidingTekst?`<br>Leiding volgens het document: <strong>${esc(existing.leidingTekst)}</strong>`:''}${(existing.materiaalAanvragen||[]).length?`<br>Materiaal volgens het document: ${(existing.materiaalAanvragen||[]).map(a=>esc(a.soort)+': '+['besteld','bevestigd','specificatie'].filter(k=>a[k]).map(k=>k+' '+esc(a[k])).join(', ')).join(' · ')}`:''}</div>` : ''}
+      ${(()=>{ const cd = (existing && existing.themaCode && typeof odCodeDetailsRegel==='function') ? odCodeDetailsRegel(State.codeDetails, existing.themaCode, existing.postId) : null; return cd ? `<div class="hint" style="margin:0 0 10px;">📋 Volgens het oefendocument (${esc(existing.themaCode)}): ${esc(cd)}</div>` : ''; })()}
       <div class="field"><label>Bijzonderheden</label><textarea name="bijzonderheden">${existing?esc(existing.bijzonderheden||''):''}</textarea></div>
       ${State.agendaKolommen ? `
       <div class="field agenda-blok"><label>Kazerneagenda (Outlook)</label>
