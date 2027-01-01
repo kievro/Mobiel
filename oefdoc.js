@@ -165,12 +165,20 @@ function odMateriaalSoort(groep){
     const res = {gevonden:false, items:[], bladen:[]};
     const txt = v=>{ const t = odNorm(v); return t===''?null:t; };
     const getal = v=>{ const n = parseInt(String(v==null?'':v).replace(/[^\d]/g,''),10); return isNaN(n)?null:n; };
+    // Opmerking (notitie) bij een cel: tekst met regels onder elkaar, of ''.
+    const opm = (ws, r, c)=>{
+      if(!ws || c<0) return '';
+      const cel = ws[XLSX.utils.encode_cell({r:r, c:c})];
+      if(!cel || !cel.c || !cel.c.length) return '';
+      return cel.c.map(x=>String(x.t||'')).join('\n').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>x && !/^\[?threaded comment\]?/i.test(x)).join('\n');
+    };
     (wb.SheetNames||[]).forEach(naam=>{
       if(!/^oefenmomenten/i.test(naam)) return;
       const kort = /noord/i.test(naam)?'noord':/zuid/i.test(naam)?'zuid':/ede/i.test(naam)?'ede':null;
       const post = kort && (posten||[]).find(p=>odPostKort(p.naam)===kort);
       if(!post) return;
-      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[naam], {header:1, defval:''});
+      const wsTab = wb.Sheets[naam];
+      const aoa = XLSX.utils.sheet_to_json(wsTab, {header:1, defval:''});
       const kopIdx = aoa.findIndex(r=>Array.isArray(r) && /^code\s*:?$/i.test(odNorm(r[1]||'')) );
       if(kopIdx<0) return;
       const kop = aoa[kopIdx].map(c=>odNorm(c).toLowerCase());
@@ -185,34 +193,72 @@ function odMateriaalSoort(groep){
         if(/^oefenvorm/i.test(vorm||'')) continue;
         const item = {thema_code:code, post_id:post.id, onderwerp: cOnd>=0?txt(rij[cOnd]):null, oefenvorm:vorm, deelnemers: cDeel>=0?getal(rij[cDeel]):null,
           frequentie: cFreq>=0?txt(rij[cFreq]):null, aantal_cyclus: cAant>=0?txt(rij[cAant]):null, uitwerking_door: cDoor>=0?txt(rij[cDoor]):null,
-          middelen: cMid>=0?txt(rij[cMid]):null, wijziging: cWijz>=0?txt(rij[cWijz]):null};
-        if(!(item.oefenvorm||item.deelnemers||item.uitwerking_door||item.middelen||item.wijziging)) continue;
+          middelen: cMid>=0?txt(rij[cMid]):null, wijziging: cWijz>=0?txt(rij[cWijz]):null, toelichting: txt(opm(wsTab, r, cOnd))};
+        if(!(item.oefenvorm||item.deelnemers||item.uitwerking_door||item.middelen||item.wijziging||item.toelichting)) continue;
         const sl = code.toLowerCase()+'|'+post.id; if(gezien.has(sl)) continue; gezien.add(sl);
         res.items.push(item); n++;
       }
       res.bladen.push({naam, post_id:post.id, aantal:n});
     });
+    // Opmerkingen bij de thema- en onderwerpcellen in het planningsblad: gelden voor de hele code (bijv. "pas na september plannen").
+    try{
+      const nm = (wb.SheetNames||[]).find(n=>/^oefenplanning|oefenjaar/i.test(n));
+      const ws = nm && wb.Sheets[nm];
+      if(ws){
+        const aoa = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+        const kopIdx = aoa.findIndex(r=>Array.isArray(r) && r.some(c=>odNorm(c).toLowerCase()==='datum') && r.some(c=>odNorm(c).toLowerCase()==='piket'));
+        if(kopIdx>=0){
+          const themaCols = []; aoa[kopIdx].forEach((h,c)=>{ if(odNorm(h).toLowerCase()==='thema') themaCols.push(c); });
+          const perCode = {};
+          for(let r=kopIdx+1;r<aoa.length;r++){
+            themaCols.forEach(t=>{
+              const code = odNorm(aoa[r][t]); if(!code) return;
+              [t, t+1].forEach(c=>{ const x = opm(ws, r, c); if(x){ const k = code.toLowerCase(); (perCode[k] = perCode[k] || []); if(perCode[k].indexOf(x)<0) perCode[k].push(x); } });
+            });
+          }
+          const norm = x=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
+          res.items.forEach(it=>{
+            const extra = perCode[it.thema_code.toLowerCase()]; if(!extra) return;
+            const delen = it.toelichting ? [it.toelichting] : [];
+            extra.forEach(x=>{ if(!delen.some(d=>norm(d).indexOf(norm(x))>=0 || norm(x).indexOf(norm(d))>=0)) delen.push(x); });
+            it.toelichting = delen.join('\n') || null;
+          });
+        }
+      }
+    }catch(e){ console.warn('opmerkingen planningsblad niet gelezen', e); }
     res.gevonden = res.items.length>0;
     return res;
   }
   // Vergelijkt met wat al in de tabel staat (rijen uit oefen_code_details). Geeft {nieuw, gewijzigd, gelijk}.
   function odCodeDetailsVerschil(items, bestaand){
     const map = {}; (bestaand||[]).forEach(r=>{ map[String(r.thema_code).toLowerCase()+'|'+r.post_id] = r; });
-    const vel = ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging'];
+    const vel = ['oefenvorm','deelnemers','frequentie','aantal_cyclus','uitwerking_door','middelen','wijziging','toelichting'];
     const d = {nieuw:0, gewijzigd:0, gelijk:0};
     items.forEach(it=>{ const b = map[it.thema_code.toLowerCase()+'|'+it.post_id]; if(!b) d.nieuw++; else if(vel.some(k=>(b[k]==null?null:b[k])!==(it[k]==null?null:it[k]))) d.gewijzigd++; else d.gelijk++; });
     return d;
   }
-  // Eén regel tekst met de gegevens van een code bij een post (leeg als onbekend). details = {"code|post": rij}
-  function odCodeDetailsRegel(det, code, postId){
-    if(!det || !code) return null;
-    const r = det[String(code).toLowerCase().trim()+'|'+postId]; if(!r) return null;
+  // Gegevens van een oefening: de aangepaste waarden van de oefening zelf (eigen) of anders die van de code bij de post.
+  // Geeft {oefenvorm, deelnemers, uitwerking_door, middelen, toelichting, aangepast} of null.
+  function odCodeGegevens(det, code, postId, eigen){
+    const r = (det && code) ? det[String(code).toLowerCase().trim()+'|'+postId] : null;
+    const bron = eigen || r; if(!bron) return null;
+    return {oefenvorm:bron.oefenvorm||'', deelnemers:bron.deelnemers||'', uitwerking_door:bron.uitwerking_door||'', middelen:bron.middelen||'',
+            toelichting:(eigen ? eigen.toelichting : (r&&r.toelichting))||'', aangepast:!!eigen};
+  }
+  // Eén regel tekst met de gegevens (leeg als onbekend). eigen = aangepaste gegevens van de oefening (mag leeg zijn).
+  function odCodeDetailsRegel(det, code, postId, eigen){
+    const r = odCodeGegevens(det, code, postId, eigen); if(!r) return null;
     const d = [];
     if(r.oefenvorm) d.push(r.oefenvorm);
     if(r.deelnemers) d.push(r.deelnemers+' deelnemers');
     if(r.uitwerking_door) d.push('uitwerking: '+r.uitwerking_door);
     if(r.middelen) d.push('middelen: '+r.middelen);
-    return d.length ? d.join(' · ') : null;
+    return d.length ? d.join(' · ')+(r.aangepast?' (aangepast)':'') : null;
+  }
+  // Komt de ingevulde waarde overeen met die van de code? Dan hoeft er niets bij de oefening bewaard te worden (volgt het document).
+  function odCodeGegevensGelijk(a, b){
+    const n = v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+    return ['oefenvorm','deelnemers','uitwerking_door','middelen','toelichting'].every(k=>n(a&&a[k])===n(b&&b[k]));
   }
 
   // ---- Status van de Outlook-synchronisatie per oefening (en per post) ----
@@ -577,6 +623,8 @@ window.odThemasVoorOnbekend = odThemasVoorOnbekend;
 window.odLeesCodeDetails = odLeesCodeDetails;
 window.odCodeDetailsVerschil = odCodeDetailsVerschil;
 window.odCodeDetailsRegel = odCodeDetailsRegel;
+window.odCodeGegevens = odCodeGegevens;
+window.odCodeGegevensGelijk = odCodeGegevensGelijk;
 window.odAgendaStatus = odAgendaStatus;
 window.odAgendaBadgeHtml = odAgendaBadgeHtml;
 window.odAgendaStatusRegelsHtml = odAgendaStatusRegelsHtml;
